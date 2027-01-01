@@ -236,21 +236,18 @@ fun VoterIdGateView(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Button(
+                AuroraGradientButton(
                     onClick = { onVerify(inputId) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
                         .testTag("voter_id_verify_button"),
+                    height = 58.dp,
+                    cornerRadius = 16.dp,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.VerifiedUser,
                         contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(modifier = Modifier.size(10.dp))
@@ -258,6 +255,7 @@ fun VoterIdGateView(
                         text = "Verify & Unlock Ballot",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White,
                     )
                 }
 

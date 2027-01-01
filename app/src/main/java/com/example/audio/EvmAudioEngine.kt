@@ -5,46 +5,75 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
  * Synthesizes an authentic Indian Electronic Voting Machine (EVM) piezo-buzzer
- * confirmation beep (~1100 Hz continuous sine + soft square wave blend, ~0.92s)
- * and a distinct low error tone for invalid PIN or Voter ID entries.
+ * confirmation beep (~1100 Hz continuous sine + soft square wave blend, ~0.86s)
+ * with safe AudioTrack lifecycle cleanup and error isolation.
  */
 class EvmAudioEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeJob = AtomicReference<Job?>(null)
+    private val activeTrack = AtomicReference<AudioTrack?>(null)
 
     fun playVoteBeep() {
-        scope.launch {
+        stopCurrentTone()
+        val job = scope.launch {
             playToneSequence(
                 listOf(
                     ToneSegment(
                         freqHz = 1100.0,
-                        durationMs = 920,
+                        durationMs = 860,
                         volume = 0.84,
                         buzzerMix = 0.42,
                     ),
                 ),
             )
         }
+        activeJob.set(job)
     }
 
     fun playErrorBeep() {
-        scope.launch {
+        stopCurrentTone()
+        val job = scope.launch {
             playToneSequence(
                 listOf(
-                    ToneSegment(freqHz = 290.0, durationMs = 120, volume = 0.58, buzzerMix = 0.35),
-                    ToneSegment(freqHz = 0.0, durationMs = 55, volume = 0.0, buzzerMix = 0.0),
-                    ToneSegment(freqHz = 215.0, durationMs = 190, volume = 0.58, buzzerMix = 0.35),
+                    ToneSegment(freqHz = 290.0, durationMs = 115, volume = 0.56, buzzerMix = 0.35),
+                    ToneSegment(freqHz = 0.0, durationMs = 50, volume = 0.0, buzzerMix = 0.0),
+                    ToneSegment(freqHz = 215.0, durationMs = 180, volume = 0.56, buzzerMix = 0.35),
                 ),
             )
         }
+        activeJob.set(job)
+    }
+
+    fun stopCurrentTone() {
+        activeJob.getAndSet(null)?.cancel()
+        releaseActiveTrack()
+    }
+
+    fun release() {
+        stopCurrentTone()
+        scope.cancel()
+    }
+
+    private fun releaseActiveTrack() {
+        val track = activeTrack.getAndSet(null) ?: return
+        runCatching {
+            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                track.stop()
+            }
+        }
+        runCatching { track.release() }
     }
 
     private data class ToneSegment(
@@ -57,6 +86,8 @@ class EvmAudioEngine {
     private fun playToneSequence(segments: List<ToneSegment>) {
         val sampleRate = 44100
         val totalSamples = segments.sumOf { (sampleRate * it.durationMs) / 1000 }
+        if (totalSamples <= 0) return
+
         val buffer = ShortArray(totalSamples)
         var offset = 0
 
@@ -75,7 +106,6 @@ class EvmAudioEngine {
                     }
                     val phase = 2.0 * PI * seg.freqHz * i / sampleRate
                     val sineWave = sin(phase)
-                    // Soft-clipped square character gives the unmistakable continuous EVM buzzer timbre
                     val softSquare = tanh(2.6 * sineWave)
                     val blended = (1.0 - seg.buzzerMix) * sineWave + seg.buzzerMix * softSquare
                     blended * seg.volume * envelope
@@ -90,8 +120,9 @@ class EvmAudioEngine {
         val byteSize = buffer.size * 2
         if (byteSize <= 0) return
 
-        runCatching {
-            val audioTrack = AudioTrack.Builder()
+        var audioTrack: AudioTrack? = null
+        try {
+            audioTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -109,13 +140,23 @@ class EvmAudioEngine {
                 .setBufferSizeInBytes(byteSize)
                 .build()
 
+            activeTrack.set(audioTrack)
             audioTrack.write(buffer, 0, buffer.size)
             audioTrack.play()
 
-            val totalMs = segments.sumOf { it.durationMs }.toLong() + 140L
+            val totalMs = segments.sumOf { it.durationMs }.toLong() + 120L
             Thread.sleep(totalMs)
-            audioTrack.stop()
-            audioTrack.release()
+        } catch (_: Throwable) {
+            // Safely ignore unavailable/suspended audio hardware or thread interruption
+        } finally {
+            if (activeTrack.compareAndSet(audioTrack, null) && audioTrack != null) {
+                runCatching {
+                    if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        audioTrack.stop()
+                    }
+                }
+                runCatching { audioTrack.release() }
+            }
         }
     }
 }

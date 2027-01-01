@@ -53,21 +53,21 @@ class VoteBoxRepository(
                 name = "Maya Patel",
                 subtitle = "Forward Campus Alliance",
                 symbol = "🌟",
-                colorHex = 0xFF2563EB,
+                colorHex = 0xFF4F46E5,
                 displayOrder = startOrder,
             ),
             CandidateEntity(
                 name = "Jordan Brooks",
                 subtitle = "Student Voices Coalition",
                 symbol = "🚀",
-                colorHex = 0xFF059669,
+                colorHex = 0xFF10B981,
                 displayOrder = startOrder + 1,
             ),
             CandidateEntity(
                 name = "Elena Chen",
                 subtitle = "Green Future Initiative",
                 symbol = "🌿",
-                colorHex = 0xFF7C3AED,
+                colorHex = 0xFFFF6B6B,
                 displayOrder = startOrder + 2,
             ),
         )
@@ -78,12 +78,13 @@ class VoteBoxRepository(
         candidateId: Long,
         isNota: Boolean,
         voterId: String? = null,
-    ) {
+    ): Result<Unit> = runCatching {
         if (isNota) {
             configStore.incrementNotaVote()
         } else {
             candidateDao.incrementVote(candidateId)
         }
+        // Only mark the Voter ID as used after the vote increment has succeeded
         if (!voterId.isNullOrBlank()) {
             configStore.markVoterIdUsed(voterId)
         }
@@ -100,6 +101,11 @@ class VoteBoxRepository(
         configStore.resetForNewElection()
     }
 
+    suspend fun factoryWipeAll() {
+        candidateDao.deleteAll()
+        configStore.factoryWipeAll()
+    }
+
     suspend fun setElectionTitle(title: String) = configStore.setElectionTitle(title)
     suspend fun setAdminPin(pin: String) = configStore.setAdminPin(pin)
     suspend fun setSoundEnabled(enabled: Boolean) = configStore.setSoundEnabled(enabled)
@@ -109,6 +115,8 @@ class VoteBoxRepository(
     suspend fun setVoterIdVerificationEnabled(enabled: Boolean) =
         configStore.setVoterIdVerificationEnabled(enabled)
     suspend fun setAllowedVoterIdsRaw(raw: String) = configStore.setAllowedVoterIdsRaw(raw)
+    suspend fun setMaxVotersEnabled(enabled: Boolean) = configStore.setMaxVotersEnabled(enabled)
+    suspend fun setMaxVoters(limit: Int) = configStore.setMaxVoters(limit)
     suspend fun clearUsedVoterIds() = configStore.clearUsedVoterIds()
     suspend fun setThemePreference(preference: ThemePreference) = configStore.setThemePreference(preference)
     suspend fun setActiveMode(mode: AppMode) = configStore.setActiveMode(mode)

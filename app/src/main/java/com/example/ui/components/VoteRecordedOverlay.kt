@@ -33,7 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.AuroraEmeraldDeep
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VoteBoxTheme
 import com.example.viewmodel.BallotOption
@@ -60,7 +61,7 @@ fun VoteRecordedOverlay(
     ) {
         if (option != null) {
             val checkProgress = remember(option.id) { Animatable(0f) }
-            val ringScale = remember(option.id) { Animatable(0.65f) }
+            val ringScale = remember(option.id) { Animatable(0.58f) }
 
             LaunchedEffect(option.id) {
                 ringScale.animateTo(
@@ -81,16 +82,11 @@ fun VoteRecordedOverlay(
                 )
             }
 
-            val topColor = VoteBoxTheme.extra.recordedBgTop
-            val bottomColor = VoteBoxTheme.extra.recordedBgBottom
-
-            // Intercept all touch events underneath so double-voting is impossible during cooldown
+            // Intercept all touch events underneath to prevent double-voting during cooldown
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(colors = listOf(topColor, bottomColor)),
-                    )
+                    .background(VoteBoxTheme.extra.recordedBrush)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -101,27 +97,42 @@ fun VoteRecordedOverlay(
                     .testTag("vote_recorded_overlay"),
                 contentAlignment = Alignment.Center,
             ) {
+                // Soft joyful decorative radial glow rings
+                Box(
+                    modifier = Modifier
+                        .size(340.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(230.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f)),
+                )
+
                 Column(
-                    modifier = Modifier.widthIn(max = 480.dp),
+                    modifier = Modifier.widthIn(max = 460.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(124.dp)
+                            .size(134.dp)
                             .scale(ringScale.value)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f)),
+                            .background(Color.White.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(92.dp)
+                                .size(98.dp)
+                                .shadow(18.dp, CircleShape, ambientColor = Color.White, spotColor = Color.White)
                                 .clip(CircleShape)
                                 .background(Color.White),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Canvas(modifier = Modifier.size(48.dp)) {
+                            Canvas(modifier = Modifier.size(50.dp)) {
                                 val p = Path().apply {
                                     moveTo(size.width * 0.16f, size.height * 0.52f)
                                     val midX = size.width * 0.40f
@@ -147,9 +158,9 @@ fun VoteRecordedOverlay(
                                 }
                                 drawPath(
                                     path = p,
-                                    color = topColor,
+                                    color = AuroraEmeraldDeep,
                                     style = Stroke(
-                                        width = 8.dp.toPx(),
+                                        width = 8.5.dp.toPx(),
                                         cap = StrokeCap.Round,
                                         join = StrokeJoin.Round,
                                     ),
@@ -170,32 +181,33 @@ fun VoteRecordedOverlay(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Surface(
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.18f),
                         shape = RoundedCornerShape(100.dp),
                     ) {
                         Text(
-                            text = "Ballot cast anonymously for your selection",
+                            text = "Thank you! Your ballot is safely counted.",
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White.copy(alpha = 0.94f),
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 9.dp),
                             textAlign = TextAlign.Center,
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(40.dp))
+                    Spacer(modifier = Modifier.height(42.dp))
 
-                    // 3-second countdown bar
+                    // Sleek glowing 3-second countdown bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
+                            .height(12.dp)
                             .clip(RoundedCornerShape(100.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
+                            .background(Color.White.copy(alpha = 0.24f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
-                                .height(10.dp)
+                                .height(12.dp)
+                                .shadow(10.dp, RoundedCornerShape(100.dp), ambientColor = Color.White, spotColor = Color.White)
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(Color.White),
                         )
@@ -204,11 +216,11 @@ fun VoteRecordedOverlay(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Resetting for next voter in ${secondsLeft}s…",
+                        text = "Ready for next voter in ${secondsLeft}s…",
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.88f),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.94f),
                         textAlign = TextAlign.Center,
                     )
                 }

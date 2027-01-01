@@ -121,25 +121,28 @@ fun VoteConfirmModal(
                         Text(text = "Cancel", fontWeight = FontWeight.SemiBold)
                     }
 
-                    Button(
+                    AuroraGradientButton(
                         onClick = onConfirm,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary,
-                        ),
+                        brush = com.example.ui.theme.VoteBoxTheme.extra.voteBrush,
+                        shadowColor = com.example.ui.theme.VoteBoxTheme.extra.voteButtonShadow,
+                        height = 58.dp,
+                        cornerRadius = 16.dp,
                         modifier = Modifier
                             .weight(1.35f)
-                            .height(58.dp)
                             .testTag("confirm_vote_submit_button"),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.size(8.dp))
-                        Text(text = "Confirm Vote", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Confirm Vote",
+                            fontWeight = FontWeight.Bold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
                     }
                 }
             }

@@ -1,15 +1,11 @@
 package com.example.ui.screens
 
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,13 +13,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -34,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -42,34 +37,42 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.R
+import com.example.ui.components.AuroraBrandPillBadge
+import com.example.ui.components.AuroraGradientButton
+import com.example.ui.components.AuroraTactileVotePill
+import com.example.ui.components.AuroraVotesProgressPill
 import com.example.ui.components.CandidateBadge
 import com.example.ui.components.VoteRecordedOverlay
 import com.example.ui.components.VoterIdGateView
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VoteBoxTheme
+import com.example.ui.theme.auroraAccentForColor
 import com.example.viewmodel.BallotOption
 import com.example.viewmodel.VoteBoxUiState
 
@@ -77,120 +80,209 @@ import com.example.viewmodel.VoteBoxUiState
 fun VotingScreen(
     uiState: VoteBoxUiState,
     onVoteTap: (BallotOption) -> Unit,
-    onRequestAdminUnlock: () -> Unit,
+    onRequestAdminUnlock: (fromBackButton: Boolean) -> Unit,
     onToggleLiveTally: (Boolean) -> Unit,
     onVerifyVoterId: (String) -> Unit,
     onClearVoterIdError: () -> Unit,
     onChangeVerifiedVoterId: () -> Unit,
 ) {
-    // Intercept hardware/gesture Back so voters cannot escape kiosk without Admin PIN
+    // Hard kiosk lock: Back button always warns and prompts for Admin PIN
     BackHandler {
-        onRequestAdminUnlock()
+        onRequestAdminUnlock(true)
+    }
+
+    // Keep screen awake & enter immersive sticky fullscreen while in Voting Kiosk Mode
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? ComponentActivity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     val haptic = LocalHapticFeedback.current
     val extra = VoteBoxTheme.extra
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background,
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding()),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(extra.backgroundBrush),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Light, Cheerful Fresh Aurora Top Header Bar
+            Surface(
+                color = extra.headerSurface,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                // High-Contrast Deep Slate EVM Console Header
-                Surface(
-                    color = extra.consoleHeaderBg,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.HowToVote,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = uiState.config.electionTitle.ifBlank { "Election Ballot" },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = extra.consoleHeaderText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(extra.ledActive),
-                                )
-                                Text(
-                                    text = if (uiState.config.showLiveTally) {
-                                        "READY  •  ${uiState.summary.totalVotes} VOTE${if (uiState.summary.totalVotes == 1) "" else "S"} CAST"
-                                    } else {
-                                        "READY  •  TALLY HIDDEN"
-                                    },
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = extra.consoleHeaderSubtext,
+                            AuroraBrandPillBadge()
+                            if (uiState.config.showLiveTally) {
+                                AuroraVotesProgressPill(
+                                    totalVotes = uiState.summary.totalVotes,
+                                    maxVoters = uiState.config.effectiveMaxVoters,
                                 )
                             }
                         }
 
-                        IconButton(
-                            onClick = { onToggleLiveTally(!uiState.config.showLiveTally) },
-                            modifier = Modifier.testTag("kiosk_toggle_tally_button"),
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.config.showLiveTally) {
-                                    Icons.Filled.Visibility
-                                } else {
-                                    Icons.Filled.VisibilityOff
-                                },
-                                contentDescription = stringResource(R.string.cd_toggle_tally),
-                                tint = extra.consoleHeaderSubtext,
-                            )
-                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onToggleLiveTally(!uiState.config.showLiveTally) },
+                                modifier = Modifier.testTag("kiosk_toggle_tally_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.config.showLiveTally) {
+                                        Icons.Filled.Visibility
+                                    } else {
+                                        Icons.Filled.VisibilityOff
+                                    },
+                                    contentDescription = stringResource(R.string.cd_toggle_tally),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
 
-                        IconButton(
-                            onClick = onRequestAdminUnlock,
-                            modifier = Modifier.testTag("kiosk_admin_lock_button"),
+                            IconButton(
+                                onClick = { onRequestAdminUnlock(false) },
+                                modifier = Modifier.testTag("kiosk_admin_lock_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = stringResource(R.string.cd_admin_lock),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = uiState.config.electionTitle.ifBlank { "Election Ballot" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                }
+            }
+            HorizontalDivider(color = extra.cardBorder)
+
+            when {
+                uiState.showCompletionFreeze -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
+                                .border(1.dp, extra.cardBorder, RoundedCornerShape(24.dp)),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = stringResource(R.string.cd_admin_lock),
-                                tint = extra.consoleHeaderText,
-                            )
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(extra.amberContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = extra.amberAccent,
+                                        modifier = Modifier.size(34.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = "Voting Complete — Limit Reached",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Surface(
+                                    color = extra.amberContainer,
+                                    shape = RoundedCornerShape(100.dp),
+                                ) {
+                                    Text(
+                                        text = "${uiState.summary.totalVotes} / ${uiState.config.effectiveMaxVoters} Votes Cast",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = extra.onAmberContainer,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "The ballot box is securely frozen and no further votes can be recorded. Enter your Admin PIN to review results or reset the kiosk.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(modifier = Modifier.height(22.dp))
+                                AuroraGradientButton(
+                                    onClick = { onRequestAdminUnlock(false) },
+                                    brush = extra.brandBrush,
+                                    height = 56.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("completion_unlock_admin_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text(
+                                        text = "Unlock Admin Controls (PIN)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // Show Voter ID Gate OR Ballot depending on verification setting
-                if (uiState.isVoterIdGateVisible) {
+                uiState.isVoterIdGateVisible -> {
                     VoterIdGateView(
                         hasAllowedList = uiState.config.allowedVoterIds.isNotEmpty(),
                         allowedCount = uiState.config.allowedVoterIds.size,
@@ -201,19 +293,15 @@ fun VotingScreen(
                         onClearError = onClearVoterIdError,
                         modifier = Modifier.weight(1f),
                     )
-                } else {
-                    // Instruction / Verified Voter Strip
-                    Surface(
-                        color = if (uiState.verifiedVoterId != null) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        if (uiState.verifiedVoterId != null) {
+                }
+
+                else -> {
+                    // Verified Voter Chip Strip or Gentle Instruction
+                    if (uiState.verifiedVoterId != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -252,24 +340,24 @@ fun VotingScreen(
                                     )
                                 }
                             }
-                        } else {
-                            Text(
-                                text = "Press the blue VOTE button beside your chosen candidate to cast your ballot.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                                    .widthIn(max = 860.dp),
-                            )
                         }
+                    } else {
+                        Text(
+                            text = "Tap the green VOTE button beside your choice to cast your ballot.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                                .widthIn(max = 860.dp),
+                        )
                     }
 
-                    // Tactile Digital EVM Ballot Rows
+                    // Fresh Aurora Candidate Ballot Cards
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -278,11 +366,14 @@ fun VotingScreen(
                             key = { _, item -> item.id },
                         ) { index, option ->
                             val isLedLit = uiState.activeLedOptionId == option.id
-                            EvmBallotRowCard(
+                            AuroraBallotCard(
                                 serialNumber = index + 1,
                                 option = option,
+                                fallbackColorIndex = index,
                                 isLedLit = isLedLit,
-                                enabled = uiState.recordedOption == null && uiState.pendingVoteOption == null,
+                                enabled = !uiState.isLockedScreen &&
+                                    uiState.recordedOption == null &&
+                                    uiState.pendingVoteOption == null,
                                 onVoteClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onVoteTap(option)
@@ -293,11 +384,11 @@ fun VotingScreen(
 
                         item {
                             Text(
-                                text = "Anonymous local ballot • Stored safely on this device",
+                                text = "Anonymous local ballot • Stored securely on this device",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(top = 8.dp, bottom = 14.dp)
+                                    .padding(top = 6.dp, bottom = 18.dp)
                                     .navigationBarsPadding(),
                             )
                         }
@@ -306,7 +397,6 @@ fun VotingScreen(
             }
         }
 
-        // Full-screen 3-second Vote Recorded overlay (blocks double-voting)
         VoteRecordedOverlay(
             option = uiState.recordedOption,
             progress = uiState.recordedCountdownProgress,
@@ -316,109 +406,78 @@ fun VotingScreen(
 }
 
 @Composable
-private fun EvmBallotRowCard(
+private fun AuroraBallotCard(
     serialNumber: Int,
     option: BallotOption,
+    fallbackColorIndex: Int,
     isLedLit: Boolean,
     enabled: Boolean,
     onVoteClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extra = VoteBoxTheme.extra
+    val accent = auroraAccentForColor(option.colorHex, fallbackColorIndex)
     val borderColor by animateColorAsState(
-        targetValue = if (isLedLit) extra.ledActive else MaterialTheme.colorScheme.outlineVariant,
-        label = "evm_row_border",
+        targetValue = if (isLedLit) extra.voteGradientStart else extra.cardBorder,
+        label = "aurora_ballot_border",
     )
+    val cardShape = RoundedCornerShape(20.dp)
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = cardShape,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (isLedLit) 4.dp else 1.dp,
-        shadowElevation = if (isLedLit) 6.dp else 1.dp,
         modifier = modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = if (isLedLit) 14.dp else 6.dp,
+                shape = cardShape,
+                ambientColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.14f),
+                spotColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.16f),
+            )
             .border(
                 width = if (isLedLit) 2.dp else 1.dp,
                 color = borderColor,
-                shape = RoundedCornerShape(18.dp),
+                shape = cardShape,
             ),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useHorizontalLayout = maxWidth >= 460.dp
-            if (useHorizontalLayout) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SerialNumberChip(serialNumber = serialNumber)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            // Colorful Left Accent Stripe
+            Box(
+                modifier = Modifier
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.verticalGradient(colors = listOf(accent.start, accent.end)),
+                    ),
+            )
 
-                    CandidateBadge(
-                        symbol = option.symbol,
-                        colorHex = option.colorHex,
-                        photoUrl = option.photoUrl,
-                        contentDescription = option.name,
-                        size = 56.dp,
-                        isNota = option.isNota,
-                    )
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = option.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (option.subtitle.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = option.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        EvmLedIndicator(isLedLit = isLedLit)
-                        TactileVoteButton(
-                            isLit = isLedLit,
-                            enabled = enabled,
-                            onClick = onVoteClick,
-                            modifier = Modifier.testTag(
-                                if (option.isNota) "vote_button_nota" else "vote_button_${option.id}",
-                            ),
-                        )
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val useHorizontal = maxWidth >= 440.dp
+                if (useHorizontal) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        SerialNumberChip(serialNumber = serialNumber)
-
+                        PastelSerialPill(
+                            serialNumber = serialNumber,
+                            tint = accent.start,
+                            bg = if (extra.isDark) accent.start.copy(alpha = 0.18f) else accent.pastelBg,
+                        )
                         CandidateBadge(
                             symbol = option.symbol,
                             colorHex = option.colorHex,
                             photoUrl = option.photoUrl,
                             contentDescription = option.name,
-                            size = 54.dp,
+                            size = 56.dp,
                             isNota = option.isNota,
                         )
-
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = option.name,
@@ -431,48 +490,98 @@ private fun EvmBallotRowCard(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = option.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            EvmLedIndicator(isLedLit = isLedLit)
-                            Text(
-                                text = if (isLedLit) "BALLOT SELECTED" else "PRESS TO VOTE",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isLedLit) extra.ledActive else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        TactileVoteButton(
+                        AuroraTactileVotePill(
                             isLit = isLedLit,
                             enabled = enabled,
                             onClick = onVoteClick,
-                            modifier = Modifier
-                                .widthIn(min = 126.dp)
-                                .testTag(
-                                    if (option.isNota) "vote_button_nota" else "vote_button_${option.id}",
-                                ),
+                            modifier = Modifier.testTag(
+                                if (option.isNota) "vote_button_nota" else "vote_button_${option.id}",
+                            ),
                         )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CandidateBadge(
+                                symbol = option.symbol,
+                                colorHex = option.colorHex,
+                                photoUrl = option.photoUrl,
+                                contentDescription = option.name,
+                                size = 56.dp,
+                                isNota = option.isNota,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    PastelSerialPill(
+                                        serialNumber = serialNumber,
+                                        tint = accent.start,
+                                        bg = if (extra.isDark) accent.start.copy(alpha = 0.20f) else accent.pastelBg,
+                                        compact = true,
+                                    )
+                                    Text(
+                                        text = option.name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (option.subtitle.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = option.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.7f))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (isLedLit) "Selection locked ✓" else "Tap to select",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isLedLit) extra.voteGradientEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AuroraTactileVotePill(
+                                isLit = isLedLit,
+                                enabled = enabled,
+                                onClick = onVoteClick,
+                                modifier = Modifier
+                                    .widthIn(min = 136.dp)
+                                    .testTag(
+                                        if (option.isNota) "vote_button_nota" else "vote_button_${option.id}",
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -481,113 +590,28 @@ private fun EvmBallotRowCard(
 }
 
 @Composable
-private fun SerialNumberChip(serialNumber: Int) {
-    Box(
-        modifier = Modifier
-            .width(38.dp)
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = serialNumber.toString().padStart(2, '0'),
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun EvmLedIndicator(isLedLit: Boolean) {
-    val extra = VoteBoxTheme.extra
-    Box(
-        modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
-    ) {
-        val ledColor by animateColorAsState(
-            targetValue = if (isLedLit) extra.ledActive else extra.ledOff,
-            label = "led_dot_color",
-        )
-        Box(
-            modifier = Modifier
-                .size(13.dp)
-                .then(
-                    if (isLedLit) {
-                        Modifier.shadow(8.dp, CircleShape, ambientColor = extra.ledGlow, spotColor = extra.ledGlow)
-                    } else {
-                        Modifier
-                    },
-                )
-                .clip(CircleShape)
-                .background(ledColor),
-        )
-    }
-}
-
-@Composable
-private fun TactileVoteButton(
-    isLit: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun PastelSerialPill(
+    serialNumber: Int,
+    tint: Color,
+    bg: Color,
+    compact: Boolean = false,
 ) {
-    val extra = VoteBoxTheme.extra
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed || isLit) 0.94f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
-        label = "vote_btn_scale",
-    )
-
-    val faceTop = if (isLit) extra.ledActive else extra.voteButtonFace
-    val rimColor = if (isLit) extra.recordedBgBottom else extra.voteButtonRim
-
     Box(
-        modifier = modifier
-            .widthIn(min = 120.dp)
-            .height(64.dp)
-            .scale(scale)
-            .clip(RoundedCornerShape(16.dp))
-            .background(rimColor)
-            .padding(bottom = if (isPressed) 1.dp else 5.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        faceTop.copy(alpha = 0.98f),
-                        faceTop,
-                    ),
-                ),
-            )
-            .border(
-                width = 1.5.dp,
-                color = Color.White.copy(alpha = 0.30f),
-                shape = RoundedCornerShape(14.dp),
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .padding(horizontal = 24.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(bg)
+            .padding(
+                horizontal = if (compact) 8.dp else 11.dp,
+                vertical = if (compact) 3.dp else 6.dp,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "VOTE",
+            text = "#${serialNumber.toString().padStart(2, '0')}",
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 17.sp,
+            fontSize = if (compact) 11.sp else 13.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp,
-            color = Color.White,
+            color = tint,
         )
     }
 }

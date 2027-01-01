@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -36,14 +34,13 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -64,9 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AuroraBrandPillBadge
+import com.example.ui.components.AuroraGradientButton
+import com.example.ui.components.AuroraVotesProgressPill
 import com.example.ui.components.CandidateBadge
+import com.example.ui.theme.AuroraAmber
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VoteBoxTheme
+import com.example.ui.theme.auroraAccentForColor
 import com.example.viewmodel.BallotOption
 import com.example.viewmodel.ElectionSummary
 import com.example.viewmodel.VoteBoxUiState
@@ -89,64 +92,72 @@ fun ResultsScreen(
     val summary = uiState.summary
     val extra = VoteBoxTheme.extra
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding()),
-        ) {
-            // Deep Slate Header
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(extra.backgroundBrush),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Light Cheerful Top Header Bar
             Surface(
-                color = extra.consoleHeaderBg,
-                shadowElevation = 4.dp,
+                color = extra.headerSurface,
+                shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 12.dp),
                 ) {
-                    IconButton(
-                        onClick = onReturnToSetup,
-                        modifier = Modifier.testTag("results_back_button"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Setup",
-                            tint = extra.consoleHeaderText,
-                        )
+                        IconButton(
+                            onClick = onReturnToSetup,
+                            modifier = Modifier.testTag("results_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Setup",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            AuroraBrandPillBadge(text = "Results")
+                            AuroraVotesProgressPill(
+                                totalVotes = summary.totalVotes,
+                                maxVoters = uiState.config.effectiveMaxVoters,
+                            )
+                        }
+                        IconButton(
+                            onClick = onToggleTheme,
+                            modifier = Modifier.testTag("results_theme_toggle_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkActive) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = stringResource(R.string.cd_toggle_theme),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Election Results",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = extra.consoleHeaderText,
-                        )
-                        Text(
-                            text = uiState.config.electionTitle.ifBlank { "Untitled Election" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.consoleHeaderSubtext,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier.testTag("results_theme_toggle_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkActive) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                            contentDescription = stringResource(R.string.cd_toggle_theme),
-                            tint = extra.consoleHeaderText,
-                        )
-                    }
+
+                    Text(
+                        text = uiState.config.electionTitle.ifBlank { "Untitled Election" },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    )
                 }
             }
+            HorizontalDivider(color = extra.cardBorder)
 
             Column(
                 modifier = Modifier
@@ -171,12 +182,18 @@ fun ResultsScreen(
                     ) {
                         KpiMetricCard(
                             label = "TOTAL VOTES",
-                            value = summary.totalVotes.toString(),
+                            value = if (uiState.config.effectiveMaxVoters > 0) {
+                                "${summary.totalVotes}/${uiState.config.effectiveMaxVoters}"
+                            } else {
+                                summary.totalVotes.toString()
+                            },
+                            accentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f),
                         )
                         KpiMetricCard(
                             label = "OPTIONS",
                             value = summary.sortedOptions.size.toString(),
+                            accentColor = extra.recordedGradientStart,
                             modifier = Modifier.weight(1f),
                         )
                         val leadPct = if (summary.totalVotes > 0) {
@@ -191,26 +208,32 @@ fun ResultsScreen(
                         KpiMetricCard(
                             label = if (summary.isTie) "TIED SHARE" else "TOP SHARE",
                             value = leadPct,
+                            accentColor = AuroraAmber,
                             modifier = Modifier.weight(1f),
                         )
                     }
 
-                    // Breakdown List with Animated Horizontal Progress Bars
+                    // Breakdown Card with Colorful Gradient Progress Bars
                     Surface(
                         shape = RoundedCornerShape(22.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = extra.softShadowTint,
+                                spotColor = extra.softShadowTint,
+                            )
                             .border(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
+                                color = extra.cardBorder,
                                 shape = RoundedCornerShape(22.dp),
                             ),
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -223,7 +246,7 @@ fun ResultsScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "Sorted highest → lowest",
+                                    text = "Highest → Lowest",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -251,31 +274,34 @@ fun ResultsScreen(
                         }
                     }
 
-                    // Three Primary Result Actions
+                    // Primary Result Actions
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Button(
+                        AuroraGradientButton(
                             onClick = onResumeVoting,
-                            shape = RoundedCornerShape(14.dp),
+                            brush = extra.brandBrush,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(58.dp)
                                 .testTag("results_resume_voting_button"),
+                            height = 58.dp,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
                                 contentDescription = null,
+                                tint = Color.White,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(
                                 text = stringResource(R.string.resume_voting_cta),
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = Color.White,
                             )
                         }
 
@@ -285,7 +311,7 @@ fun ResultsScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = onOpenExport,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -307,7 +333,7 @@ fun ResultsScreen(
 
                             OutlinedButton(
                                 onClick = onOpenReset,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     contentColor = MaterialTheme.colorScheme.error,
                                 ),
@@ -348,11 +374,8 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(22.dp),
-                    ),
+                    .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = extra.softShadowTint)
+                    .border(1.dp, extra.cardBorder, RoundedCornerShape(22.dp)),
             ) {
                 Row(
                     modifier = Modifier.padding(22.dp),
@@ -380,7 +403,7 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Resume voting to start collecting ballots on this kiosk.",
+                            text = "Resume voting to start collecting ballots on this device.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -395,7 +418,8 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                 color = extra.amberContainer,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.5.dp, extra.amberAccent.copy(alpha = 0.6f), RoundedCornerShape(22.dp)),
+                    .shadow(8.dp, RoundedCornerShape(22.dp), ambientColor = AuroraAmber.copy(alpha = 0.25f))
+                    .border(1.5.dp, AuroraAmber.copy(alpha = 0.6f), RoundedCornerShape(22.dp)),
             ) {
                 Row(
                     modifier = Modifier.padding(22.dp),
@@ -404,9 +428,9 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(58.dp)
                             .clip(CircleShape)
-                            .background(extra.amberAccent.copy(alpha = 0.18f)),
+                            .background(AuroraAmber.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -419,6 +443,7 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "ELECTION TIE",
+                            fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.labelMedium,
                             color = extra.amberAccent,
                         )
@@ -443,15 +468,18 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
             val margin = winner.voteCount - runnerUp
             val pct = (winner.voteCount.toFloat() / summary.totalVotes.toFloat()) * 100f
 
+            // Celebratory Golden Trophy / Crown Winner Banner (#F59E0B)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(extra.recordedBgTop, extra.recordedBgBottom),
-                        ),
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = RoundedCornerShape(24.dp),
+                        ambientColor = AuroraAmber.copy(alpha = 0.42f),
+                        spotColor = AuroraAmber.copy(alpha = 0.42f),
                     )
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(extra.winnerGoldBrush)
                     .padding(22.dp),
             ) {
                 Row(
@@ -460,26 +488,34 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(62.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.18f)),
+                            .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = null,
+                            contentDescription = "Winner trophy",
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(36.dp),
                         )
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (winner.isNota) "LEADING OPTION (NOTA)" else "WINNER",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
+                        Surface(
+                            color = Color.White.copy(alpha = 0.24f),
+                            shape = RoundedCornerShape(100.dp),
+                        ) {
+                            Text(
+                                text = if (winner.isNota) "LEADING OPTION (NOTA)" else "WINNER",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = winner.name,
                             style = MaterialTheme.typography.headlineMedium,
@@ -496,7 +532,7 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                             text = detailText,
                             fontFamily = JetBrainsMonoFontFamily,
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = Color.White.copy(alpha = 0.95f),
                         )
                     }
                 }
@@ -509,22 +545,28 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
 private fun KpiMetricCard(
     label: String,
     value: String,
+    accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val extra = VoteBoxTheme.extra
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = modifier.border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-            shape = RoundedCornerShape(16.dp),
-        ),
+        modifier = modifier
+            .shadow(4.dp, RoundedCornerShape(18.dp), ambientColor = extra.softShadowTint)
+            .border(1.dp, extra.cardBorder, RoundedCornerShape(18.dp)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 22.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(accentColor),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -535,9 +577,10 @@ private fun KpiMetricCard(
             Text(
                 text = value,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
             )
         }
     }
@@ -571,14 +614,13 @@ private fun ResultBarRow(
         label = "result_bar_${option.id}",
     )
 
-    val barColor = when {
-        isLeader && isTie -> VoteBoxTheme.extra.amberAccent
-        isLeader -> MaterialTheme.colorScheme.secondary
-        option.isNota -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-        else -> Color(option.colorHex)
+    val accent = auroraAccentForColor(option.colorHex, rank - 1)
+    val barBrush = when {
+        isLeader && !isTie -> VoteBoxTheme.extra.winnerGoldBrush
+        else -> Brush.horizontalGradient(colors = listOf(accent.start, accent.end))
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -588,7 +630,7 @@ private fun ResultBarRow(
                 text = "#$rank",
                 fontFamily = JetBrainsMonoFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isLeader) VoteBoxTheme.extra.amberAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.widthIn(min = 26.dp),
             )
 
@@ -597,7 +639,7 @@ private fun ResultBarRow(
                 colorHex = option.colorHex,
                 photoUrl = option.photoUrl,
                 contentDescription = option.name,
-                size = 40.dp,
+                size = 44.dp,
                 isNota = option.isNota,
             )
 
@@ -616,22 +658,14 @@ private fun ResultBarRow(
                     )
                     if (isLeader) {
                         Surface(
-                            color = if (isTie) {
-                                VoteBoxTheme.extra.amberContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                            shape = RoundedCornerShape(6.dp),
+                            color = VoteBoxTheme.extra.amberContainer,
+                            shape = RoundedCornerShape(100.dp),
                         ) {
                             Text(
                                 text = if (isTie) "TIE" else "LEADING",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isTie) {
-                                    VoteBoxTheme.extra.onAmberContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = VoteBoxTheme.extra.onAmberContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -660,29 +694,25 @@ private fun ResultBarRow(
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isLeader) {
-                        if (isTie) VoteBoxTheme.extra.amberAccent else MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = if (isLeader) VoteBoxTheme.extra.amberAccent else accent.start,
                 )
             }
         }
 
-        // Animated Horizontal Progress Bar
+        // Colorful Animated Gradient Horizontal Progress Bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(14.dp)
                 .clip(RoundedCornerShape(100.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction = animatedFraction)
                     .height(14.dp)
                     .clip(RoundedCornerShape(100.dp))
-                    .background(barColor),
+                    .background(barBrush),
             )
         }
     }

@@ -41,7 +41,7 @@ data class CandidateEditorState(
     val name: String = "",
     val subtitle: String = "",
     val symbol: String = "🌟",
-    val colorHex: Long = 0xFF2563EB,
+    val colorHex: Long = 0xFF4F46E5,
     val photoUrl: String = "",
     val nameError: String? = null,
 )
@@ -70,16 +70,31 @@ data class VoteBoxUiState(
     val verifiedVoterId: String? = null,
     val voterIdError: String? = null,
     val voterIdShakeTrigger: Int = 0,
+    val isLockedScreen: Boolean = false,
     val showAdminUnlockedMenu: Boolean = false,
     val showExportSheet: Boolean = false,
     val showResetDialog: Boolean = false,
+    val showSelfCheckDialog: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
     val activeMode: AppMode get() = config.activeMode
-    val canStartVoting: Boolean get() = candidates.size >= 2 && config.electionTitle.isNotBlank()
+    val hasValidMaxVoters: Boolean
+        get() = !config.maxVotersEnabled || config.maxVoters > 0
+    val canStartVoting: Boolean
+        get() = candidates.size >= 2 &&
+            config.electionTitle.isNotBlank() &&
+            ElectionConfig.isValidPin(config.adminPin) &&
+            hasValidMaxVoters
     val themePreference: ThemePreference get() = config.themePreference
+    val isMaxVotersReached: Boolean
+        get() = config.effectiveMaxVoters > 0 && summary.totalVotes >= config.effectiveMaxVoters
+    val showCompletionFreeze: Boolean
+        get() = isMaxVotersReached && recordedOption == null
     val isVoterIdGateVisible: Boolean
-        get() = config.voterIdVerificationEnabled && verifiedVoterId == null && recordedOption == null
+        get() = config.voterIdVerificationEnabled &&
+            verifiedVoterId == null &&
+            recordedOption == null &&
+            !isMaxVotersReached
 }
 
 object ResultsExporter {

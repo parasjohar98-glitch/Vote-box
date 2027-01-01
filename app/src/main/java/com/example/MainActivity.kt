@@ -45,6 +45,7 @@ import com.example.ui.components.CandidateEditorDialog
 import com.example.ui.components.ExportResultsDialog
 import com.example.ui.components.PinGateDialog
 import com.example.ui.components.ResetElectionDialog
+import com.example.ui.components.SelfCheckDialog
 import com.example.ui.components.VoteConfirmModal
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SetupScreen
@@ -59,7 +60,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
         )
 
         val database = VoteBoxDatabase.getInstance(applicationContext)
@@ -87,6 +91,20 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
         ThemePreference.SYSTEM -> systemDark
         ThemePreference.DARK -> true
         ThemePreference.LIGHT -> false
+    }
+
+    val activity = context as? ComponentActivity
+    LaunchedEffect(useDarkTheme) {
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (useDarkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                )
+            },
+        )
     }
 
     // Export CSV via SAF CreateDocument (zero storage permissions needed!)
@@ -146,6 +164,8 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                                 onLiveTallyToggle = viewModel::setShowLiveTally,
                                 onVoterIdToggle = viewModel::setVoterIdVerificationEnabled,
                                 onAllowedVoterIdsChange = viewModel::setAllowedVoterIdsRaw,
+                                onMaxVotersEnabledToggle = viewModel::setMaxVotersEnabled,
+                                onMaxVotersChange = viewModel::setMaxVoters,
                                 onClearUsedVoterIds = viewModel::clearUsedVoterIds,
                                 onTestSound = viewModel::testBeepSound,
                                 onToggleTheme = viewModel::toggleDarkLight,
@@ -164,7 +184,9 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                             VotingScreen(
                                 uiState = uiState,
                                 onVoteTap = viewModel::onVoteButtonTapped,
-                                onRequestAdminUnlock = viewModel::requestPinUnlockFromVoting,
+                                onRequestAdminUnlock = { fromBack ->
+                                    viewModel.requestPinUnlockFromVoting(fromBackButton = fromBack)
+                                },
                                 onToggleLiveTally = viewModel::setShowLiveTally,
                                 onVerifyVoterId = viewModel::verifyAndUnlockVoterId,
                                 onClearVoterIdError = viewModel::clearVoterIdError,
@@ -237,7 +259,25 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                 AdminUnlockedMenuDialog(
                     onOpenResults = viewModel::adminJumpToResults,
                     onOpenSetup = viewModel::adminJumpToSetup,
+                    onOpenSelfCheck = viewModel::openSelfCheckDialog,
                     onStayInVoting = viewModel::dismissAdminUnlockedMenu,
+                )
+            }
+
+            if (uiState.showSelfCheckDialog) {
+                val maxLabel = if (uiState.config.effectiveMaxVoters > 0) {
+                    "${uiState.config.effectiveMaxVoters} voters"
+                } else {
+                    "Unlimited"
+                }
+                SelfCheckDialog(
+                    candidateCount = uiState.candidates.size,
+                    totalVotes = uiState.summary.totalVotes,
+                    usedVoterIdsCount = uiState.config.usedVoterIds.size,
+                    maxVotersLabel = maxLabel,
+                    soundEnabled = uiState.config.soundEnabled,
+                    onFactoryWipe = viewModel::performFactoryWipe,
+                    onDismiss = viewModel::dismissSelfCheckDialog,
                 )
             }
 

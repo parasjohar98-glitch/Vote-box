@@ -2,98 +2,116 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Civic Palette — Light
-val CobaltPrimary = Color(0xFF1D4ED8)
-val CobaltOnPrimary = Color(0xFFFFFFFF)
-val CobaltContainer = Color(0xFFDBEAFE)
-val CobaltOnContainer = Color(0xFF0F2A6B)
+// Fresh Aurora — Light, Vibrant & Trustworthy Palette
+val AuroraBgTop = Color(0xFFF4F7FC)
+val AuroraBgBottom = Color(0xFFEEF6F4)
+val AuroraSurfaceWhite = Color(0xFFFFFFFF)
+val AuroraSurfaceSoft = Color(0xFFF8FAFC)
+val AuroraSurfaceTint = Color(0xFFF1F5F9)
+val AuroraBorder = Color(0xFFE2E8F0)
+val AuroraBorderStrong = Color(0xFFCBD5E1)
 
-val EmeraldSecondary = Color(0xFF059669)
-val EmeraldOnSecondary = Color(0xFFFFFFFF)
-val EmeraldContainer = Color(0xFFD1FAE5)
-val EmeraldOnContainer = Color(0xFF064E3B)
+val AuroraTextPrimary = Color(0xFF1E293B)   // Deep Slate (no harsh pure black)
+val AuroraTextSecondary = Color(0xFF64748B) // Cool Slate subtitle
 
-val NavyTertiary = Color(0xFF0F172A)
-val NavyOnTertiary = Color(0xFFF8FAFC)
+// Primary Brand Accent — Royal Indigo -> Electric Blue
+val AuroraIndigo = Color(0xFF4F46E5)
+val AuroraElectricBlue = Color(0xFF3B82F6)
+val AuroraIndigoSoft = Color(0xFFEEF2FF)
+val AuroraIndigoContainer = Color(0xFFE0E7FF)
+val AuroraOnIndigoContainer = Color(0xFF312E81)
 
-val BallotBackgroundLight = Color(0xFFF1F5F9)
-val BallotSurfaceLight = Color(0xFFFFFFFF)
-val BallotSurfaceLowLight = Color(0xFFF8FAFC)
-val BallotSurfaceHighLight = Color(0xFFE2E8F0)
-val BallotOnSurfaceLight = Color(0xFF0F172A)
-val BallotOnSurfaceVariantLight = Color(0xFF475569)
-val BallotOutlineLight = Color(0xFF94A3B8)
-val BallotOutlineVariantLight = Color(0xFFCBD5E1)
+// Success / Vote Button — Fresh Emerald -> Mint / Teal
+val AuroraEmerald = Color(0xFF10B981)
+val AuroraEmeraldDeep = Color(0xFF059669)
+val AuroraTeal = Color(0xFF0D9488)
+val AuroraTealDeep = Color(0xFF0F766E)
+val AuroraMintGlow = Color(0xFF6EE7B7)
+val AuroraEmeraldSoft = Color(0xFFECFDF5)
+val AuroraEmeraldContainer = Color(0xFFD1FAE5)
+val AuroraOnEmeraldContainer = Color(0xFF065F46)
 
-val AlertErrorLight = Color(0xFFDC2626)
-val AlertErrorContainerLight = Color(0xFFFEE2E2)
-val AlertOnErrorContainerLight = Color(0xFF7F1D1D)
+// Playful Secondary Accents
+val AuroraCoral = Color(0xFFFF6B6B)
+val AuroraSunsetOrange = Color(0xFFF97316)
+val AuroraCoralSoft = Color(0xFFFFF1F2)
 
-// Core Civic Palette — Dark (High-contrast audited tokens)
-val CobaltPrimaryDark = Color(0xFF60A5FA)
-val CobaltOnPrimaryDark = Color(0xFF081426)
-val CobaltContainerDark = Color(0xFF1E3A8A)
-val CobaltOnContainerDark = Color(0xFFEFF6FF)
+val AuroraAmber = Color(0xFFF59E0B)
+val AuroraAmberDeep = Color(0xFFD97706)
+val AuroraAmberSoft = Color(0xFFFFFBEB)
+val AuroraAmberContainer = Color(0xFFFEF3C7)
+val AuroraOnAmberContainer = Color(0xFF78350F)
 
-val EmeraldSecondaryDark = Color(0xFF34D399)
-val EmeraldOnSecondaryDark = Color(0xFF022C22)
-val EmeraldContainerDark = Color(0xFF065F46)
-val EmeraldOnContainerDark = Color(0xFFECFDF5)
+val AuroraViolet = Color(0xFF8B5CF6)
+val AuroraVioletDeep = Color(0xFF7C3AED)
+val AuroraVioletSoft = Color(0xFFF5F3FF)
 
-val NavyTertiaryDark = Color(0xFF1E293B)
-val NavyOnTertiaryDark = Color(0xFFF8FAFC)
+val AuroraAqua = Color(0xFF06B6D4)
+val AuroraAquaDeep = Color(0xFF0891B2)
+val AuroraAquaSoft = Color(0xFFECFEFF)
 
-val ConsoleBackgroundDark = Color(0xFF090E1A)
-val ConsoleSurfaceDark = Color(0xFF131C2E)
-val ConsoleSurfaceLowDark = Color(0xFF0F172A)
-val ConsoleSurfaceContainerDark = Color(0xFF19243A)
-val ConsoleSurfaceHighDark = Color(0xFF233048)
-val ConsoleOnSurfaceDark = Color(0xFFF8FAFC)
-val ConsoleOnSurfaceVariantDark = Color(0xFFCBD5E1)
-val ConsoleOutlineDark = Color(0xFF475569)
-val ConsoleOutlineVariantDark = Color(0xFF2C3B56)
+val AuroraError = Color(0xFFE11D48)
+val AuroraErrorContainer = Color(0xFFFFE4E6)
+val AuroraOnErrorContainer = Color(0xFF881337)
 
-val AlertErrorDark = Color(0xFFF87171)
-val AlertErrorContainerDark = Color(0xFF4C1414)
-val AlertOnErrorContainerDark = Color(0xFFFECACA)
+val NotaSlate = Color(0xFF64748B)
+val NotaSlateLight = Color(0xFFF1F5F9)
 
-// Semantic Hardware / EVM Tokens
-val ConsoleHeaderBgLight = Color(0xFF0F172A)
-val ConsoleHeaderBgDark = Color(0xFF050914)
-val ConsoleHeaderText = Color(0xFFF8FAFC)
-val ConsoleHeaderSubtext = Color(0xFFCBD5E1)
+// Optional Soft Twilight Dark Mode (kept airy & readable, never harsh black)
+val TwilightBgTop = Color(0xFF162033)
+val TwilightBgBottom = Color(0xFF13252A)
+val TwilightSurface = Color(0xFF1E293B)
+val TwilightSurfaceLow = Color(0xFF172133)
+val TwilightSurfaceHigh = Color(0xFF283548)
+val TwilightBorder = Color(0xFF334155)
+val TwilightBorderStrong = Color(0xFF475569)
+val TwilightTextPrimary = Color(0xFFF8FAFC)
+val TwilightTextSecondary = Color(0xFFCBD5E1)
+val TwilightPrimary = Color(0xFF818CF8)
+val TwilightEmerald = Color(0xFF34D399)
+val TwilightAmberContainer = Color(0xFF452A08)
+val TwilightOnAmberContainer = Color(0xFFFDE68A)
+val TwilightErrorContainer = Color(0xFF4C1D24)
+val TwilightOnErrorContainer = Color(0xFFFECDD3)
 
-val EvmButtonBlueLight = Color(0xFF2563EB)
-val EvmButtonBlueRimLight = Color(0xFF1E40AF)
-val EvmButtonBlueDark = Color(0xFF3B82F6)
-val EvmButtonBlueRimDark = Color(0xFF1D4ED8)
-
-val EvmLedOffLight = Color(0xFF334155)
-val EvmLedOffDark = Color(0xFF1E293B)
-val EvmLedActive = Color(0xFF10B981)
-val EvmLedGlow = Color(0xFF6EE7B7)
-
-val VoteRecordedEmerald = Color(0xFF059669)
-val VoteRecordedEmeraldDeep = Color(0xFF064E3B)
-
-val AmberWarning = Color(0xFFD97706)
-val AmberContainerLight = Color(0xFFFEF3C7)
-val AmberOnContainerLight = Color(0xFF78350F)
-val AmberContainerDark = Color(0xFF422006)
-val AmberOnContainerDark = Color(0xFFFDE68A)
-
-val NotaBadgeColor = Color(0xFF64748B)
-
-// Candidate badge preset palette
+// Candidate badge preset palette (Vibrant Aurora Accents)
 val CandidateBadgeColors = listOf(
-    0xFF2563EB, // Royal Blue
-    0xFF059669, // Emerald
-    0xFFDC2626, // Crimson
-    0xFFD97706, // Amber
-    0xFF7C3AED, // Indigo Violet
-    0xFF0891B2, // Cyan
-    0xFFDB2777, // Rose
-    0xFF4F46E5, // Indigo
-    0xFF65A30D, // Lime
-    0xFF475569, // Slate
+    0xFF4F46E5, // Royal Indigo
+    0xFF10B981, // Fresh Emerald
+    0xFFFF6B6B, // Coral
+    0xFFF59E0B, // Sunny Amber
+    0xFF8B5CF6, // Soft Violet
+    0xFF06B6D4, // Aqua Teal
+    0xFFF97316, // Sunset Orange
+    0xFF3B82F6, // Electric Blue
+    0xFFEC4899, // Rose Pink
+    0xFF64748B, // Cool Slate
 )
+
+data class AuroraAccentPair(
+    val start: Color,
+    val end: Color,
+    val pastelBg: Color,
+)
+
+val AuroraAccentCycle: List<AuroraAccentPair> = listOf(
+    AuroraAccentPair(AuroraIndigo, AuroraElectricBlue, AuroraIndigoSoft),
+    AuroraAccentPair(AuroraEmerald, AuroraEmeraldDeep, AuroraEmeraldSoft),
+    AuroraAccentPair(AuroraCoral, AuroraSunsetOrange, AuroraCoralSoft),
+    AuroraAccentPair(AuroraAmber, AuroraAmberDeep, AuroraAmberSoft),
+    AuroraAccentPair(AuroraViolet, AuroraVioletDeep, AuroraVioletSoft),
+    AuroraAccentPair(AuroraAqua, AuroraAquaDeep, AuroraAquaSoft),
+)
+
+fun auroraAccentForColor(colorHex: Long, fallbackIndex: Int = 0): AuroraAccentPair {
+    return when (colorHex) {
+        0xFF4F46E5, 0xFF2563EB, 0xFF3B82F6 -> AuroraAccentCycle[0]
+        0xFF10B981, 0xFF059669 -> AuroraAccentCycle[1]
+        0xFFFF6B6B, 0xFFF97316, 0xFFDC2626 -> AuroraAccentCycle[2]
+        0xFFF59E0B, 0xFFD97706 -> AuroraAccentCycle[3]
+        0xFF8B5CF6, 0xFF7C3AED, 0xFFEC4899, 0xFFDB2777 -> AuroraAccentCycle[4]
+        0xFF06B6D4, 0xFF0891B2 -> AuroraAccentCycle[5]
+        0xFF64748B, 0xFF475569, 0xFF334155 -> AuroraAccentPair(NotaSlate, Color(0xFF475569), NotaSlateLight)
+        else -> AuroraAccentCycle[fallbackIndex.mod(AuroraAccentCycle.size)]
+    }
+}
