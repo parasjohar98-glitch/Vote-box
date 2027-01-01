@@ -1,0 +1,6 @@
+{
+  "name": "VoteBox",
+  "description": "Electronic Voting Machine kiosk app for mobile and tablet elections with PIN lock, audio beep feedback, and instant results.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

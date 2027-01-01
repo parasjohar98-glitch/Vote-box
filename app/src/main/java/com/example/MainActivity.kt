@@ -1,0 +1,291 @@
+package com.example
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.EvmAudioEngine
+import com.example.data.AppMode
+import com.example.data.ElectionConfigStore
+import com.example.data.ThemePreference
+import com.example.data.VoteBoxDatabase
+import com.example.data.VoteBoxRepository
+import com.example.ui.components.AdminUnlockedMenuDialog
+import com.example.ui.components.CandidateEditorDialog
+import com.example.ui.components.ExportResultsDialog
+import com.example.ui.components.PinGateDialog
+import com.example.ui.components.ResetElectionDialog
+import com.example.ui.components.VoteConfirmModal
+import com.example.ui.screens.ResultsScreen
+import com.example.ui.screens.SetupScreen
+import com.example.ui.screens.VotingScreen
+import com.example.ui.theme.VoteBoxTheme
+import com.example.viewmodel.PinGatePurpose
+import com.example.viewmodel.ResultsExporter
+import com.example.viewmodel.VoteBoxViewModel
+import com.example.viewmodel.VoteBoxViewModelFactory
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+
+        val database = VoteBoxDatabase.getInstance(applicationContext)
+        val configStore = ElectionConfigStore(applicationContext)
+        val repository = VoteBoxRepository(database.candidateDao(), configStore)
+        val audioEngine = EvmAudioEngine()
+
+        setContent {
+            val viewModel: VoteBoxViewModel = viewModel(
+                factory = VoteBoxViewModelFactory(repository, audioEngine),
+            )
+            VoteBoxApp(viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
+private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val systemDark = isSystemInDarkTheme()
+    val useDarkTheme = when (uiState.themePreference) {
+        ThemePreference.SYSTEM -> systemDark
+        ThemePreference.DARK -> true
+        ThemePreference.LIGHT -> false
+    }
+
+    // Export CSV via SAF CreateDocument (zero storage permissions needed!)
+    val saveCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val csv = ResultsExporter.buildCsvSummary(
+                electionTitle = uiState.config.electionTitle,
+                summary = uiState.summary,
+            )
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(csv.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                viewModel.showMessage("CSV results saved successfully.")
+            }.onFailure {
+                viewModel.showMessage("Could not save CSV file.")
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.consumeSnackbar()
+    }
+
+    VoteBoxTheme(darkTheme = useDarkTheme) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!uiState.isLoaded) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else {
+                Crossfade(
+                    targetState = uiState.activeMode,
+                    animationSpec = tween(durationMillis = 260),
+                    label = "votebox_mode_switch",
+                ) { mode ->
+                    when (mode) {
+                        AppMode.SETUP -> {
+                            SetupScreen(
+                                uiState = uiState,
+                                isDarkActive = useDarkTheme,
+                                onTitleChange = viewModel::updateElectionTitle,
+                                onSavePin = viewModel::updateAdminPin,
+                                onSoundToggle = viewModel::setSoundEnabled,
+                                onNotaToggle = viewModel::setIncludeNota,
+                                onConfirmToggle = viewModel::setConfirmBeforeVote,
+                                onLiveTallyToggle = viewModel::setShowLiveTally,
+                                onVoterIdToggle = viewModel::setVoterIdVerificationEnabled,
+                                onAllowedVoterIdsChange = viewModel::setAllowedVoterIdsRaw,
+                                onClearUsedVoterIds = viewModel::clearUsedVoterIds,
+                                onTestSound = viewModel::testBeepSound,
+                                onToggleTheme = viewModel::toggleDarkLight,
+                                onAddCandidate = viewModel::openAddCandidateEditor,
+                                onEditCandidate = viewModel::openEditCandidateEditor,
+                                onDeleteCandidate = viewModel::deleteCandidate,
+                                onMoveCandidateUp = viewModel::moveCandidateUp,
+                                onMoveCandidateDown = viewModel::moveCandidateDown,
+                                onLoadSampleSlate = viewModel::loadSampleSlate,
+                                onStartVoting = viewModel::startVotingMode,
+                                onOpenResults = viewModel::requestResultsFromSetup,
+                            )
+                        }
+
+                        AppMode.VOTING -> {
+                            VotingScreen(
+                                uiState = uiState,
+                                onVoteTap = viewModel::onVoteButtonTapped,
+                                onRequestAdminUnlock = viewModel::requestPinUnlockFromVoting,
+                                onToggleLiveTally = viewModel::setShowLiveTally,
+                                onVerifyVoterId = viewModel::verifyAndUnlockVoterId,
+                                onClearVoterIdError = viewModel::clearVoterIdError,
+                                onChangeVerifiedVoterId = viewModel::changeVerifiedVoterId,
+                            )
+                        }
+
+                        AppMode.RESULTS -> {
+                            ResultsScreen(
+                                uiState = uiState,
+                                isDarkActive = useDarkTheme,
+                                onResumeVoting = viewModel::resumeVotingFromResults,
+                                onReturnToSetup = viewModel::returnToSetupFromResults,
+                                onOpenExport = viewModel::openExportSheet,
+                                onOpenReset = viewModel::openResetDialog,
+                                onToggleTheme = viewModel::toggleDarkLight,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Global Snackbar Host
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 78.dp),
+            )
+
+            // Modals & Overlays
+            uiState.candidateEditor?.let { editor ->
+                CandidateEditorDialog(
+                    editor = editor,
+                    onUpdate = viewModel::updateCandidateEditor,
+                    onSave = viewModel::saveCandidateEditor,
+                    onDismiss = viewModel::dismissCandidateEditor,
+                )
+            }
+
+            uiState.pendingVoteOption?.let { option ->
+                VoteConfirmModal(
+                    option = option,
+                    onConfirm = viewModel::confirmPendingVote,
+                    onCancel = viewModel::cancelPendingVote,
+                )
+            }
+
+            uiState.pinGatePurpose?.let { purpose ->
+                val title = when (purpose) {
+                    PinGatePurpose.UnlockFromVoting -> "Unlock Admin Controls"
+                    PinGatePurpose.OpenResultsFromSetup -> "PIN Required for Results"
+                }
+                val subtitle = when (purpose) {
+                    PinGatePurpose.UnlockFromVoting -> "Enter the 4-digit Admin PIN to exit the voting kiosk."
+                    PinGatePurpose.OpenResultsFromSetup -> "Enter the 4-digit Admin PIN to view live election totals."
+                }
+                PinGateDialog(
+                    title = title,
+                    subtitle = subtitle,
+                    errorText = uiState.pinError,
+                    shakeTrigger = uiState.pinShakeTrigger,
+                    onSubmitPin = viewModel::submitAdminPin,
+                    onDismiss = viewModel::dismissPinGate,
+                )
+            }
+
+            if (uiState.showAdminUnlockedMenu) {
+                AdminUnlockedMenuDialog(
+                    onOpenResults = viewModel::adminJumpToResults,
+                    onOpenSetup = viewModel::adminJumpToSetup,
+                    onStayInVoting = viewModel::dismissAdminUnlockedMenu,
+                )
+            }
+
+            if (uiState.showExportSheet) {
+                val summaryText = remember(uiState.config.electionTitle, uiState.summary) {
+                    ResultsExporter.buildTextSummary(
+                        electionTitle = uiState.config.electionTitle,
+                        summary = uiState.summary,
+                    )
+                }
+                ExportResultsDialog(
+                    previewText = summaryText,
+                    onCopyText = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("VoteBox Results", summaryText))
+                        viewModel.dismissExportSheet()
+                        viewModel.showMessage("Results summary copied to clipboard.")
+                    },
+                    onShareText = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "${uiState.config.electionTitle} — Results")
+                            putExtra(Intent.EXTRA_TEXT, summaryText)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share Election Results"))
+                        viewModel.dismissExportSheet()
+                    },
+                    onDownloadCsv = {
+                        val safeName = uiState.config.electionTitle
+                            .lowercase()
+                            .replace(Regex("[^a-z0-9]+"), "_")
+                            .trim('_')
+                            .ifBlank { "votebox" }
+                        viewModel.dismissExportSheet()
+                        saveCsvLauncher.launch("${safeName}_results.csv")
+                    },
+                    onDismiss = viewModel::dismissExportSheet,
+                )
+            }
+
+            if (uiState.showResetDialog) {
+                ResetElectionDialog(
+                    totalVotes = uiState.summary.totalVotes,
+                    onResetVotesOnly = viewModel::resetVotesKeepCandidates,
+                    onStartNewElection = viewModel::resetAndStartNewElection,
+                    onDismiss = viewModel::dismissResetDialog,
+                )
+            }
+        }
+    }
+}
