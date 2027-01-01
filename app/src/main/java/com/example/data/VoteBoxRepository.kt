@@ -87,14 +87,9 @@ class VoteBoxRepository(
 
     suspend fun castVote(
         candidateId: Long,
-        isNota: Boolean,
         voterId: String? = null,
     ): Result<Unit> = runCatching {
-        if (isNota) {
-            configStore.incrementNotaVote()
-        } else {
-            candidateDao.incrementVote(candidateId)
-        }
+        candidateDao.incrementVote(candidateId)
         // Only mark the Voter ID as used after the vote increment has succeeded
         if (!voterId.isNullOrBlank()) {
             configStore.markVoterIdUsed(voterId)
@@ -103,7 +98,7 @@ class VoteBoxRepository(
 
     suspend fun resetVotesOnly() {
         candidateDao.resetAllVotes()
-        configStore.resetNotaVotes()
+        configStore.stripLegacyNotaKeys()
         configStore.clearUsedVoterIds()
     }
 
@@ -124,7 +119,7 @@ class VoteBoxRepository(
     suspend fun setElectionTitle(title: String) = configStore.setElectionTitle(title)
     suspend fun setAdminPin(pin: String) = configStore.setAdminPin(pin)
     suspend fun setSoundEnabled(enabled: Boolean) = configStore.setSoundEnabled(enabled)
-    suspend fun setIncludeNota(enabled: Boolean) = configStore.setIncludeNota(enabled)
+    suspend fun stripLegacyNotaKeys() = configStore.stripLegacyNotaKeys()
     suspend fun setConfirmBeforeVote(enabled: Boolean) = configStore.setConfirmBeforeVote(enabled)
     suspend fun setShowLiveTally(enabled: Boolean) = configStore.setShowLiveTally(enabled)
     suspend fun setVoterIdVerificationEnabled(enabled: Boolean) =

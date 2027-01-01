@@ -27,16 +27,11 @@ fun CandidateBadge(
     contentDescription: String,
     modifier: Modifier = Modifier,
     size: Dp = 52.dp,
-    isNota: Boolean = false,
 ) {
     val accent = auroraAccentForColor(colorHex)
     val isDark = VoteBoxTheme.extra.isDark
     val bgColor = if (isDark) accent.start.copy(alpha = 0.22f) else accent.pastelBg
-    val borderColor = if (isNota) {
-        accent.start.copy(alpha = 0.35f)
-    } else {
-        accent.start.copy(alpha = 0.42f)
-    }
+    val borderColor = accent.start.copy(alpha = 0.42f)
 
     Box(
         modifier = modifier
@@ -52,7 +47,7 @@ fun CandidateBadge(
             fontSize = emojiFontSize,
         )
 
-        if (photoUrl.isNotBlank() && !isNota) {
+        if (photoUrl.isNotBlank()) {
             AsyncImage(
                 model = photoUrl,
                 contentDescription = contentDescription,

@@ -73,7 +73,6 @@ fun VoteConfirmModal(
                     photoUrl = option.photoUrl,
                     contentDescription = option.name,
                     size = 76.dp,
-                    isNota = option.isNota,
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

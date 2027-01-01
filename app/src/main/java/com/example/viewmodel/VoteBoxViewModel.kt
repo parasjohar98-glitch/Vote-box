@@ -78,7 +78,6 @@ class VoteBoxViewModel(
                 }
                 val safeConfig = rawConfig.copy(
                     maxVoters = rawConfig.maxVoters.coerceAtLeast(0),
-                    notaVoteCount = rawConfig.notaVoteCount.coerceAtLeast(0),
                 )
 
                 // Safe boot: avoid booting into a broken Voting Kiosk with fewer than 2 candidates
@@ -89,15 +88,21 @@ class VoteBoxViewModel(
                 ) {
                     recoveredInvalidInitialMode = true
                     viewModelScope.launch(coroutineErrorHandler) {
+                        repository.stripLegacyNotaKeys()
                         repository.setActiveMode(AppMode.SETUP)
                     }
                     safeConfig.copy(activeMode = AppMode.SETUP)
                 } else {
+                    if (!recoveredInvalidInitialMode) {
+                        viewModelScope.launch(coroutineErrorHandler) {
+                            repository.stripLegacyNotaKeys()
+                        }
+                    }
                     recoveredInvalidInitialMode = true
                     safeConfig
                 }
 
-                val options = buildBallotOptions(candidates, effectiveConfig)
+                val options = buildBallotOptions(candidates)
                 val summary = buildSummary(options)
                 VoteBoxUiState(
                     isLoaded = true,
@@ -159,9 +164,8 @@ class VoteBoxViewModel(
 
     private fun buildBallotOptions(
         candidates: List<CandidateEntity>,
-        config: ElectionConfig,
     ): List<BallotOption> {
-        val list = candidates.map {
+        return candidates.map {
             BallotOption(
                 id = it.id,
                 name = it.name,
@@ -169,32 +173,15 @@ class VoteBoxViewModel(
                 symbol = it.symbol,
                 colorHex = it.colorHex,
                 photoUrl = it.photoUrl,
-                voteCount = it.voteCount,
-                isNota = false,
-            )
-        }.toMutableList()
-
-        if (config.includeNota) {
-            list.add(
-                BallotOption(
-                    id = NOTA_OPTION_ID,
-                    name = "None of the Above",
-                    subtitle = "NOTA — Abstain from selecting a candidate",
-                    symbol = NOTA_SYMBOL,
-                    colorHex = NOTA_COLOR_HEX,
-                    voteCount = config.notaVoteCount,
-                    isNota = true,
-                ),
+                voteCount = it.voteCount.coerceAtLeast(0),
             )
         }
-        return list
     }
 
     private fun buildSummary(options: List<BallotOption>): ElectionSummary {
         val safeOptions = options.map { it.copy(voteCount = it.voteCount.coerceAtLeast(0)) }
         val sorted = safeOptions.sortedWith(
             compareByDescending<BallotOption> { it.voteCount }
-                .thenBy { it.isNota }
                 .thenBy { it.name.lowercase() },
         )
         val total = sorted.sumOf { it.voteCount.toLong() }.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
@@ -230,10 +217,6 @@ class VoteBoxViewModel(
 
     fun setSoundEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setSoundEnabled(enabled) }
-    }
-
-    fun setIncludeNota(enabled: Boolean) {
-        viewModelScope.launch { repository.setIncludeNota(enabled) }
     }
 
     fun setConfirmBeforeVote(enabled: Boolean) {
@@ -505,15 +488,17 @@ class VoteBoxViewModel(
 
     fun requestPinUnlockFromVoting(fromBackButton: Boolean = false) {
         if (isSubmittingVote.get() || transientState.value.recordedOption != null) return
+        if (fromBackButton) {
+            // Hard kiosk lock: keep voter strictly on the ballot and display a brief warning
+            transientState.update {
+                it.copy(snackbarMessage = "Voting is locked! Enter Admin PIN to exit.")
+            }
+            return
+        }
         transientState.update {
             it.copy(
                 pinGatePurpose = PinGatePurpose.UnlockFromVoting,
                 pinError = null,
-                snackbarMessage = if (fromBackButton) {
-                    "Voting is locked! Enter Admin PIN to exit."
-                } else {
-                    it.snackbarMessage
-                },
             )
         }
     }
@@ -683,7 +668,6 @@ class VoteBoxViewModel(
         viewModelScope.launch {
             val result = repository.castVote(
                 candidateId = option.id,
-                isNota = option.isNota,
                 voterId = voterIdToMark,
             )
 
@@ -704,6 +688,27 @@ class VoteBoxViewModel(
             }
 
             countdownJob?.cancel()
+
+            // Immediately transition to full-screen Completion Freeze on the final allowed vote
+            val effectiveLimit = currentState.config.effectiveMaxVoters
+            val reachedLimitNow = effectiveLimit > 0 && (currentState.summary.totalVotes + 1) >= effectiveLimit
+            if (reachedLimitNow) {
+                isSubmittingVote.set(false)
+                transientState.update {
+                    it.copy(
+                        verifiedVoterId = null,
+                        voterIdError = null,
+                        recordedOption = null,
+                        activeLedOptionId = null,
+                        isLockedScreen = false,
+                        recordedCountdownProgress = 1f,
+                        recordedSecondsLeft = 3,
+                        snackbarMessage = "Final vote recorded! Voting limit reached.",
+                    )
+                }
+                return@launch
+            }
+
             transientState.update {
                 it.copy(
                     verifiedVoterId = null,

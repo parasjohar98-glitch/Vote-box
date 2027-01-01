@@ -91,12 +91,13 @@ fun AuroraVotesProgressPill(
     maxVoters: Int,
     modifier: Modifier = Modifier,
     showDot: Boolean = true,
+    prefix: String = "Votes",
 ) {
     val extra = VoteBoxTheme.extra
     val label = if (maxVoters > 0) {
-        "Votes: $totalVotes / $maxVoters"
+        "$prefix: $totalVotes / $maxVoters"
     } else {
-        "Votes: $totalVotes"
+        "$prefix: $totalVotes"
     }
     val reached = maxVoters > 0 && totalVotes >= maxVoters
 

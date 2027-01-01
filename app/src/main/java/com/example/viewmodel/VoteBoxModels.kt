@@ -8,10 +8,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val NOTA_OPTION_ID = -1L
-const val NOTA_COLOR_HEX = 0xFF64748B
-const val NOTA_SYMBOL = "🚫"
-
 data class BallotOption(
     val id: Long,
     val name: String,
@@ -20,7 +16,6 @@ data class BallotOption(
     val colorHex: Long,
     val photoUrl: String = "",
     val voteCount: Int = 0,
-    val isNota: Boolean = false,
 )
 
 data class ElectionSummary(
@@ -153,22 +148,23 @@ object ResultsExporter {
         summary: ElectionSummary,
     ): String {
         val sb = StringBuilder()
-        sb.appendLine("Rank,Election,Candidate,Party_or_Subtitle,Type,Votes,Percentage")
+        sb.appendLine("Rank,Election,Candidate,Party_or_Subtitle,Votes,Percentage")
+        val safeTotal = summary.sortedOptions.sumOf { it.voteCount.coerceAtLeast(0).toLong() }
+            .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         summary.sortedOptions.forEachIndexed { idx, opt ->
-            val pct = if (summary.totalVotes > 0) {
-                (opt.voteCount.toFloat() / summary.totalVotes.toFloat()) * 100f
+            val pct = if (safeTotal > 0) {
+                ((opt.voteCount.coerceAtLeast(0).toFloat() / safeTotal.toFloat()) * 100f)
+                    .takeIf { it.isFinite() } ?: 0f
             } else {
                 0f
             }
-            val type = if (opt.isNota) "NOTA" else "Candidate"
             sb.appendLine(
                 listOf(
                     (idx + 1).toString(),
                     escapeCsv(electionTitle.ifBlank { "Untitled Election" }),
                     escapeCsv(opt.name),
                     escapeCsv(opt.subtitle),
-                    type,
-                    opt.voteCount.toString(),
+                    opt.voteCount.coerceAtLeast(0).toString(),
                     String.format(Locale.US, "%.1f%%", pct),
                 ).joinToString(","),
             )

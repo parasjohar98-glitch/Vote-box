@@ -85,8 +85,6 @@ import com.example.ui.components.CandidateBadge
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VoteBoxTheme
 import com.example.ui.theme.auroraAccentForColor
-import com.example.viewmodel.NOTA_COLOR_HEX
-import com.example.viewmodel.NOTA_SYMBOL
 import com.example.viewmodel.VoteBoxUiState
 
 @Composable
@@ -96,7 +94,6 @@ fun SetupScreen(
     onTitleChange: (String) -> Unit,
     onSavePin: (String) -> Boolean,
     onSoundToggle: (Boolean) -> Unit,
-    onNotaToggle: (Boolean) -> Unit,
     onConfirmToggle: (Boolean) -> Unit,
     onLiveTallyToggle: (Boolean) -> Unit,
     onVoterIdToggle: (Boolean) -> Unit,
@@ -230,15 +227,18 @@ fun SetupScreen(
                                     maxVotersEnabled = uiState.config.maxVotersEnabled,
                                     onMaxVotersEnabledToggle = onMaxVotersEnabledToggle,
                                     maxVotersDraft = maxVotersDraft,
+                                    totalVotesCast = uiState.summary.totalVotes,
                                     onMaxVotersDraftChange = { input ->
-                                        val digits = input.filter { it.isDigit() }.take(5)
-                                        maxVotersDraft = digits
-                                        onMaxVotersChange(digits.toIntOrNull() ?: 0)
+                                        val digits = input.filter { it.isDigit() }
+                                        val parsed = digits.toIntOrNull()
+                                        if (digits.isEmpty() || parsed != null) {
+                                            maxVotersDraft = digits
+                                            onMaxVotersChange(parsed ?: 0)
+                                        }
                                     },
                                 )
                                 BallotSettingsCard(
                                     soundEnabled = uiState.config.soundEnabled,
-                                    includeNota = uiState.config.includeNota,
                                     confirmBeforeVote = uiState.config.confirmBeforeVote,
                                     showLiveTally = uiState.config.showLiveTally,
                                     voterIdEnabled = uiState.config.voterIdVerificationEnabled,
@@ -246,7 +246,6 @@ fun SetupScreen(
                                     allowedCount = uiState.config.allowedVoterIds.size,
                                     usedVoterIdsCount = uiState.config.usedVoterIds.size,
                                     onSoundToggle = onSoundToggle,
-                                    onNotaToggle = onNotaToggle,
                                     onConfirmToggle = onConfirmToggle,
                                     onLiveTallyToggle = onLiveTallyToggle,
                                     onVoterIdToggle = onVoterIdToggle,
@@ -261,8 +260,6 @@ fun SetupScreen(
 
                             CandidateManagerCard(
                                 candidates = uiState.candidates,
-                                includeNota = uiState.config.includeNota,
-                                notaVotes = uiState.config.notaVoteCount,
                                 onAddCandidate = onAddCandidate,
                                 onEditCandidate = onEditCandidate,
                                 onDeleteCandidate = onDeleteCandidate,
@@ -300,17 +297,19 @@ fun SetupScreen(
                                 maxVotersEnabled = uiState.config.maxVotersEnabled,
                                 onMaxVotersEnabledToggle = onMaxVotersEnabledToggle,
                                 maxVotersDraft = maxVotersDraft,
+                                totalVotesCast = uiState.summary.totalVotes,
                                 onMaxVotersDraftChange = { input ->
-                                    val digits = input.filter { it.isDigit() }.take(5)
-                                    maxVotersDraft = digits
-                                    onMaxVotersChange(digits.toIntOrNull() ?: 0)
+                                    val digits = input.filter { it.isDigit() }
+                                    val parsed = digits.toIntOrNull()
+                                    if (digits.isEmpty() || parsed != null) {
+                                        maxVotersDraft = digits
+                                        onMaxVotersChange(parsed ?: 0)
+                                    }
                                 },
                             )
 
                             CandidateManagerCard(
                                 candidates = uiState.candidates,
-                                includeNota = uiState.config.includeNota,
-                                notaVotes = uiState.config.notaVoteCount,
                                 onAddCandidate = onAddCandidate,
                                 onEditCandidate = onEditCandidate,
                                 onDeleteCandidate = onDeleteCandidate,
@@ -321,7 +320,6 @@ fun SetupScreen(
 
                             BallotSettingsCard(
                                 soundEnabled = uiState.config.soundEnabled,
-                                includeNota = uiState.config.includeNota,
                                 confirmBeforeVote = uiState.config.confirmBeforeVote,
                                 showLiveTally = uiState.config.showLiveTally,
                                 voterIdEnabled = uiState.config.voterIdVerificationEnabled,
@@ -329,7 +327,6 @@ fun SetupScreen(
                                 allowedCount = uiState.config.allowedVoterIds.size,
                                 usedVoterIdsCount = uiState.config.usedVoterIds.size,
                                 onSoundToggle = onSoundToggle,
-                                onNotaToggle = onNotaToggle,
                                 onConfirmToggle = onConfirmToggle,
                                 onLiveTallyToggle = onLiveTallyToggle,
                                 onVoterIdToggle = onVoterIdToggle,
@@ -372,6 +369,7 @@ private fun ElectionDetailsCard(
     maxVotersEnabled: Boolean,
     onMaxVotersEnabledToggle: (Boolean) -> Unit,
     maxVotersDraft: String,
+    totalVotesCast: Int,
     onMaxVotersDraftChange: (String) -> Unit,
 ) {
     val extra = VoteBoxTheme.extra
@@ -443,44 +441,161 @@ private fun ElectionDetailsCard(
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = extra.cardBorder)
 
+        val parsedLimit = maxVotersDraft.toIntOrNull() ?: 0
+        val limitInvalid = maxVotersEnabled && parsedLimit <= 0
+        val limitBelowCast = maxVotersEnabled && parsedLimit > 0 && parsedLimit < totalVotesCast
+
         SettingSwitchRow(
-            title = "Max Voters Limit",
-            description = "Automatically lock voting when target ballot count is reached",
+            title = "Enable Voter Limit / Deadline",
+            description = "Automatically freeze voting when the exact vote target is reached",
             checked = maxVotersEnabled,
             onCheckedChange = onMaxVotersEnabledToggle,
             testTag = "switch_max_voters_enabled",
         )
 
+        // Live Summary Pill for Voter Limit state
+        Surface(
+            color = when {
+                !maxVotersEnabled -> MaterialTheme.colorScheme.surfaceVariant
+                limitBelowCast || limitInvalid -> extra.amberContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            },
+            shape = RoundedCornerShape(100.dp),
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .testTag("setup_voter_limit_summary_pill"),
+        ) {
+            Text(
+                text = when {
+                    !maxVotersEnabled -> "Unlimited voters"
+                    limitInvalid -> "Limit: Not set yet"
+                    else -> "Limit: $parsedLimit voter${if (parsedLimit == 1) "" else "s"}"
+                },
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    !maxVotersEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                    limitBelowCast || limitInvalid -> extra.onAmberContainer
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+
         AnimatedVisibility(visible = maxVotersEnabled) {
-            val parsedLimit = maxVotersDraft.toIntOrNull() ?: 0
-            val limitInvalid = maxVotersEnabled && parsedLimit <= 0
-            OutlinedTextField(
-                value = maxVotersDraft,
-                onValueChange = onMaxVotersDraftChange,
-                label = { Text("Maximum Allowed Votes") },
-                placeholder = { Text("e.g., 50") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Filled.Groups, contentDescription = null)
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                isError = limitInvalid,
-                supportingText = {
-                    Text(
-                        if (limitInvalid) {
-                            "Enter a positive number greater than 0"
-                        } else {
-                            "Ballot automatically closes at $parsedLimit votes."
-                        },
-                    )
-                },
-                colors = auroraTextFieldColors(),
-                shape = RoundedCornerShape(14.dp),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 6.dp)
-                    .testTag("max_voters_input"),
-            )
+                    .padding(top = 4.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = maxVotersDraft,
+                    onValueChange = onMaxVotersDraftChange,
+                    label = { Text("Custom Voter Limit (minimum 1)") },
+                    placeholder = { Text("Type any whole number, e.g., 15") },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Filled.Groups, contentDescription = null)
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    isError = limitInvalid,
+                    supportingText = {
+                        Text(
+                            if (limitInvalid) {
+                                "Enter any positive whole number (minimum 1)"
+                            } else {
+                                "Voting freezes automatically at $parsedLimit vote${if (parsedLimit == 1) "" else "s"}."
+                            },
+                        )
+                    },
+                    colors = auroraTextFieldColors(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("max_voters_input"),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(5, 10, 25, 50, 100).forEach { preset ->
+                        val isSelected = parsedLimit == preset
+                        Surface(
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            shape = RoundedCornerShape(100.dp),
+                            onClick = { onMaxVotersDraftChange(preset.toString()) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        extra.cardBorder
+                                    },
+                                    shape = RoundedCornerShape(100.dp),
+                                )
+                                .testTag("max_voters_preset_$preset"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$preset",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (limitBelowCast) {
+                    Surface(
+                        color = extra.amberContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                width = 1.dp,
+                                color = extra.amberAccent.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .testTag("max_voters_below_cast_warning"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Warning,
+                                contentDescription = null,
+                                tint = extra.amberAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "$totalVotesCast votes are already cast, which is above your limit of $parsedLimit. Voting will stay locked until you raise the limit or reset votes.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = extra.onAmberContainer,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -502,7 +617,6 @@ private fun auroraTextFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 private fun BallotSettingsCard(
     soundEnabled: Boolean,
-    includeNota: Boolean,
     confirmBeforeVote: Boolean,
     showLiveTally: Boolean,
     voterIdEnabled: Boolean,
@@ -510,7 +624,6 @@ private fun BallotSettingsCard(
     allowedCount: Int,
     usedVoterIdsCount: Int,
     onSoundToggle: (Boolean) -> Unit,
-    onNotaToggle: (Boolean) -> Unit,
     onConfirmToggle: (Boolean) -> Unit,
     onLiveTallyToggle: (Boolean) -> Unit,
     onVoterIdToggle: (Boolean) -> Unit,
@@ -544,6 +657,34 @@ private fun BallotSettingsCard(
             )
             Spacer(modifier = Modifier.size(10.dp))
             Text(text = stringResource(R.string.test_sound_button), fontWeight = FontWeight.Bold)
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .border(1.dp, extra.cardBorder, RoundedCornerShape(12.dp))
+                .testTag("volume_lockdown_info_note"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Volume and media keys are blocked inside Voting Mode. Note: full lockdown of physical side volume buttons is enforced by the Android OS / kiosk wrapper (e.g., Screen Pinning or MDM).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         HorizontalDivider(color = extra.cardBorder)
@@ -622,16 +763,6 @@ private fun BallotSettingsCard(
         HorizontalDivider(color = extra.cardBorder)
 
         SettingSwitchRow(
-            title = "Include \"NOTA\" Option",
-            description = "Automatically append None of the Above to the ballot",
-            checked = includeNota,
-            onCheckedChange = onNotaToggle,
-            testTag = "switch_include_nota",
-        )
-
-        HorizontalDivider(color = extra.cardBorder)
-
-        SettingSwitchRow(
             title = "Confirm Vote Popup",
             description = "Ask voters to confirm their selection before locking it in",
             checked = confirmBeforeVote,
@@ -689,8 +820,6 @@ private fun SettingSwitchRow(
 @Composable
 private fun CandidateManagerCard(
     candidates: List<CandidateEntity>,
-    includeNota: Boolean,
-    notaVotes: Int,
     onAddCandidate: () -> Unit,
     onEditCandidate: (CandidateEntity) -> Unit,
     onDeleteCandidate: (CandidateEntity) -> Unit,
@@ -842,54 +971,6 @@ private fun CandidateManagerCard(
                         onEdit = { onEditCandidate(candidate) },
                         onDelete = { onDeleteCandidate(candidate) },
                     )
-                }
-
-                if (includeNota) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, extra.cardBorder, RoundedCornerShape(18.dp)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CandidateBadge(
-                                symbol = NOTA_SYMBOL,
-                                colorHex = NOTA_COLOR_HEX,
-                                photoUrl = "",
-                                contentDescription = "None of the Above",
-                                size = 44.dp,
-                                isNota = true,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "None of the Above (NOTA)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Auto-appended option • $notaVotes vote${if (notaVotes == 1) "" else "s"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(100.dp),
-                            ) {
-                                Text(
-                                    text = "AUTO",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }

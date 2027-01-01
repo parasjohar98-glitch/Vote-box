@@ -197,11 +197,9 @@ fun ResultsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val leadPct = if (summary.totalVotes > 0) {
-                            String.format(
-                                Locale.US,
-                                "%.0f%%",
-                                (summary.leadingVoteCount.toFloat() / summary.totalVotes.toFloat()) * 100f,
-                            )
+                            val pct = ((summary.leadingVoteCount.toFloat() / summary.totalVotes.toFloat()) * 100f)
+                                .takeIf { it.isFinite() } ?: 0f
+                            String.format(Locale.US, "%.0f%%", pct)
                         } else {
                             "—"
                         }
@@ -246,7 +244,12 @@ fun ResultsScreen(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "Highest → Lowest",
+                                    text = if (uiState.config.effectiveMaxVoters > 0) {
+                                        "${summary.totalVotes} / ${uiState.config.effectiveMaxVoters} votes recorded"
+                                    } else {
+                                        "${summary.totalVotes} vote${if (summary.totalVotes == 1) "" else "s"} recorded"
+                                    },
+                                    fontFamily = JetBrainsMonoFontFamily,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -298,7 +301,11 @@ fun ResultsScreen(
                             )
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(
-                                text = stringResource(R.string.resume_voting_cta),
+                                text = if (uiState.isMaxVotersReached) {
+                                    "Back to Locked Kiosk"
+                                } else {
+                                    stringResource(R.string.resume_voting_cta)
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -507,7 +514,7 @@ private fun OutcomeHeroCard(summary: ElectionSummary) {
                             shape = RoundedCornerShape(100.dp),
                         ) {
                             Text(
-                                text = if (winner.isNota) "LEADING OPTION (NOTA)" else "WINNER",
+                                text = "WINNER",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -642,7 +649,6 @@ private fun ResultBarRow(
                 photoUrl = option.photoUrl,
                 contentDescription = option.name,
                 size = 44.dp,
-                isNota = option.isNota,
             )
 
             Column(modifier = Modifier.weight(1f)) {

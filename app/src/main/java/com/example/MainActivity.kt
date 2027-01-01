@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,6 +67,63 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    @Volatile
+    private var isKioskVolumeLockActive: Boolean = false
+
+    fun setKioskVolumeLockActive(active: Boolean) {
+        isKioskVolumeLockActive = active
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val blocked = runCatching {
+            isKioskVolumeLockActive && isBlockedKioskKey(event.keyCode)
+        }.getOrDefault(false)
+        if (blocked) {
+            return true
+        }
+        return runCatching { super.dispatchKeyEvent(event) }.getOrDefault(false)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val blocked = runCatching {
+            isKioskVolumeLockActive && isBlockedKioskKey(keyCode)
+        }.getOrDefault(false)
+        if (blocked) {
+            return true
+        }
+        return runCatching { super.onKeyDown(keyCode, event) }.getOrDefault(false)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val blocked = runCatching {
+            isKioskVolumeLockActive && isBlockedKioskKey(keyCode)
+        }.getOrDefault(false)
+        if (blocked) {
+            return true
+        }
+        return runCatching { super.onKeyUp(keyCode, event) }.getOrDefault(false)
+    }
+
+    private fun isBlockedKioskKey(keyCode: Int): Boolean {
+        return when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_MUTE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_HEADSETHOOK,
+            -> true
+            else -> false
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Install global uncaught exception guard before any UI or storage initialization
         CrashGuard.install(applicationContext)
@@ -155,6 +214,20 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
     }
 
     val activity = context as? ComponentActivity
+    val mainActivity = context as? MainActivity
+    val isKioskLockActive = uiState.isLoaded &&
+        uiState.activeMode == AppMode.VOTING &&
+        !uiState.isMaxVotersReached &&
+        !uiState.showAdminUnlockedMenu &&
+        uiState.pinGatePurpose == null
+
+    DisposableEffect(mainActivity, isKioskLockActive) {
+        mainActivity?.setKioskVolumeLockActive(isKioskLockActive)
+        onDispose {
+            mainActivity?.setKioskVolumeLockActive(false)
+        }
+    }
+
     LaunchedEffect(useDarkTheme, uiState.isLoaded) {
         if (!uiState.isLoaded) return@LaunchedEffect
         runCatching {
@@ -219,7 +292,6 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                                 onTitleChange = viewModel::updateElectionTitle,
                                 onSavePin = viewModel::updateAdminPin,
                                 onSoundToggle = viewModel::setSoundEnabled,
-                                onNotaToggle = viewModel::setIncludeNota,
                                 onConfirmToggle = viewModel::setConfirmBeforeVote,
                                 onLiveTallyToggle = viewModel::setShowLiveTally,
                                 onVoterIdToggle = viewModel::setVoterIdVerificationEnabled,
