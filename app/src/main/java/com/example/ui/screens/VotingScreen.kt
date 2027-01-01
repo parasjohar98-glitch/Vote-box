@@ -86,24 +86,40 @@ fun VotingScreen(
     onClearVoterIdError: () -> Unit,
     onChangeVerifiedVoterId: () -> Unit,
 ) {
-    // Hard kiosk lock: Back button always warns and prompts for Admin PIN
-    BackHandler {
+    // Kiosk lock is ONLY active when voting is underway and limit has not been reached
+    val isKioskLockActive = uiState.activeMode == com.example.data.AppMode.VOTING &&
+        !uiState.isMaxVotersReached &&
+        !uiState.showAdminUnlockedMenu &&
+        uiState.pinGatePurpose == null
+
+    // Prevent back-navigation loops: intercept Back only while kiosk voting is actively locked
+    BackHandler(enabled = isKioskLockActive) {
         onRequestAdminUnlock(true)
     }
 
-    // Keep screen awake & enter immersive sticky fullscreen while in Voting Kiosk Mode
+    // Keep screen awake & enter immersive sticky fullscreen safely with no-op fallbacks
     val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? ComponentActivity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        controller?.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
+    DisposableEffect(view, isKioskLockActive) {
+        val window = runCatching { (view.context as? ComponentActivity)?.window }.getOrNull()
+        val controller = runCatching {
+            window?.let { WindowCompat.getInsetsController(it, view) }
+        }.getOrNull()
+
+        if (isKioskLockActive) {
+            runCatching { window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            runCatching {
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        } else {
+            runCatching { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+            runCatching { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
 
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            runCatching { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+            runCatching { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
 
@@ -423,41 +439,43 @@ private fun AuroraBallotCard(
     )
     val cardShape = RoundedCornerShape(20.dp)
 
-    Surface(
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surface,
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = if (isLedLit) 14.dp else 6.dp,
-                shape = cardShape,
-                ambientColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.14f),
-                spotColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.16f),
-            )
-            .border(
-                width = if (isLedLit) 2.dp else 1.dp,
-                color = borderColor,
-                shape = cardShape,
-            ),
-    ) {
-        Row(
+    // BoxWithConstraints must wrap Row(IntrinsicSize.Min) — never sit inside it!
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val useHorizontal = maxWidth >= 440.dp
+        Surface(
+            shape = cardShape,
+            color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .shadow(
+                    elevation = if (isLedLit) 14.dp else 6.dp,
+                    shape = cardShape,
+                    ambientColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.14f),
+                    spotColor = if (isLedLit) extra.voteButtonShadow else accent.start.copy(alpha = 0.16f),
+                )
+                .border(
+                    width = if (isLedLit) 2.dp else 1.dp,
+                    color = borderColor,
+                    shape = cardShape,
+                ),
         ) {
-            // Colorful Left Accent Stripe
-            Box(
+            Row(
                 modifier = Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(
-                        Brush.verticalGradient(colors = listOf(accent.start, accent.end)),
-                    ),
-            )
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                // Colorful Left Accent Stripe
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(colors = listOf(accent.start, accent.end)),
+                        ),
+                )
 
-            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                val useHorizontal = maxWidth >= 440.dp
-                if (useHorizontal) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (useHorizontal) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -582,6 +600,7 @@ private fun AuroraBallotCard(
                                     ),
                             )
                         }
+                    }
                     }
                 }
             }

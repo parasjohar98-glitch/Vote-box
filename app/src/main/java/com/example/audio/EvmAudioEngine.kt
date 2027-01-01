@@ -26,44 +26,48 @@ class EvmAudioEngine {
     private val activeTrack = AtomicReference<AudioTrack?>(null)
 
     fun playVoteBeep() {
-        stopCurrentTone()
-        val job = scope.launch {
-            playToneSequence(
-                listOf(
-                    ToneSegment(
-                        freqHz = 1100.0,
-                        durationMs = 860,
-                        volume = 0.84,
-                        buzzerMix = 0.42,
+        runCatching {
+            stopCurrentTone()
+            val job = scope.launch {
+                playToneSequence(
+                    listOf(
+                        ToneSegment(
+                            freqHz = 1100.0,
+                            durationMs = 860,
+                            volume = 0.84,
+                            buzzerMix = 0.42,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
+            activeJob.set(job)
         }
-        activeJob.set(job)
     }
 
     fun playErrorBeep() {
-        stopCurrentTone()
-        val job = scope.launch {
-            playToneSequence(
-                listOf(
-                    ToneSegment(freqHz = 290.0, durationMs = 115, volume = 0.56, buzzerMix = 0.35),
-                    ToneSegment(freqHz = 0.0, durationMs = 50, volume = 0.0, buzzerMix = 0.0),
-                    ToneSegment(freqHz = 215.0, durationMs = 180, volume = 0.56, buzzerMix = 0.35),
-                ),
-            )
+        runCatching {
+            stopCurrentTone()
+            val job = scope.launch {
+                playToneSequence(
+                    listOf(
+                        ToneSegment(freqHz = 290.0, durationMs = 115, volume = 0.56, buzzerMix = 0.35),
+                        ToneSegment(freqHz = 0.0, durationMs = 50, volume = 0.0, buzzerMix = 0.0),
+                        ToneSegment(freqHz = 215.0, durationMs = 180, volume = 0.56, buzzerMix = 0.35),
+                    ),
+                )
+            }
+            activeJob.set(job)
         }
-        activeJob.set(job)
     }
 
     fun stopCurrentTone() {
-        activeJob.getAndSet(null)?.cancel()
+        runCatching { activeJob.getAndSet(null)?.cancel() }
         releaseActiveTrack()
     }
 
     fun release() {
         stopCurrentTone()
-        scope.cancel()
+        runCatching { scope.cancel() }
     }
 
     private fun releaseActiveTrack() {

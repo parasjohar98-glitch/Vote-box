@@ -1,12 +1,23 @@
 package com.example.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 
 class VoteBoxRepository(
     private val candidateDao: CandidateDao,
     private val configStore: ElectionConfigStore,
 ) {
     val candidatesFlow: Flow<List<CandidateEntity>> = candidateDao.observeAll()
+        .catch { emit(emptyList()) }
+        .map { list ->
+            list.map { c ->
+                c.copy(
+                    name = c.name.ifBlank { "Option #${c.id}" },
+                    voteCount = c.voteCount.coerceAtLeast(0),
+                )
+            }
+        }
     val configFlow: Flow<ElectionConfig> = configStore.configFlow
 
     suspend fun addCandidate(
@@ -102,8 +113,12 @@ class VoteBoxRepository(
     }
 
     suspend fun factoryWipeAll() {
-        candidateDao.deleteAll()
-        configStore.factoryWipeAll()
+        runCatching { candidateDao.deleteAll() }
+        configStore.safeResetStateOnly()
+    }
+
+    suspend fun safeResetStateOnly() {
+        configStore.safeResetStateOnly()
     }
 
     suspend fun setElectionTitle(title: String) = configStore.setElectionTitle(title)

@@ -23,7 +23,10 @@ abstract class VoteBoxDatabase : RoomDatabase() {
                     context.applicationContext,
                     VoteBoxDatabase::class.java,
                     "votebox_database",
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

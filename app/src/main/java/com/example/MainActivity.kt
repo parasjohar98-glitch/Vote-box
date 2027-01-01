@@ -19,15 +19,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +41,8 @@ import com.example.data.ElectionConfigStore
 import com.example.data.ThemePreference
 import com.example.data.VoteBoxDatabase
 import com.example.data.VoteBoxRepository
+import com.example.safety.CrashGuard
+import com.example.safety.CrashReport
 import com.example.ui.components.AdminUnlockedMenuDialog
 import com.example.ui.components.CandidateEditorDialog
 import com.example.ui.components.ExportResultsDialog
@@ -47,7 +50,9 @@ import com.example.ui.components.PinGateDialog
 import com.example.ui.components.ResetElectionDialog
 import com.example.ui.components.SelfCheckDialog
 import com.example.ui.components.VoteConfirmModal
+import com.example.ui.screens.CrashFallbackScreen
 import com.example.ui.screens.ResultsScreen
+import com.example.ui.screens.SafeLoadingShell
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.VotingScreen
 import com.example.ui.theme.VoteBoxTheme
@@ -55,27 +60,83 @@ import com.example.viewmodel.PinGatePurpose
 import com.example.viewmodel.ResultsExporter
 import com.example.viewmodel.VoteBoxViewModel
 import com.example.viewmodel.VoteBoxViewModelFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Install global uncaught exception guard before any UI or storage initialization
+        CrashGuard.install(applicationContext)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT,
-            ),
-        )
 
-        val database = VoteBoxDatabase.getInstance(applicationContext)
-        val configStore = ElectionConfigStore(applicationContext)
-        val repository = VoteBoxRepository(database.candidateDao(), configStore)
-        val audioEngine = EvmAudioEngine()
+        runCatching {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                ),
+            )
+        }
 
         setContent {
-            val viewModel: VoteBoxViewModel = viewModel(
-                factory = VoteBoxViewModelFactory(repository, audioEngine),
-            )
-            VoteBoxApp(viewModel = viewModel)
+            var bootAttempt by remember { mutableIntStateOf(0) }
+            var bootError by remember { mutableStateOf<CrashReport?>(null) }
+            val crashFromGuard by CrashGuard.crashState.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
+
+            val dependencies = remember(bootAttempt) {
+                runCatching {
+                    val database = VoteBoxDatabase.getInstance(applicationContext)
+                    val configStore = ElectionConfigStore(applicationContext)
+                    val repository = VoteBoxRepository(database.candidateDao(), configStore)
+                    val audioEngine = EvmAudioEngine()
+                    Triple(configStore, repository, audioEngine)
+                }.onFailure { err ->
+                    bootError = CrashReport(
+                        title = "Safe Boot Activated",
+                        message = "${err::class.simpleName ?: "Error"}: ${err.localizedMessage ?: "Failed to initialize local storage."}",
+                    )
+                }.getOrNull()
+            }
+
+            val activeCrash = bootError ?: crashFromGuard
+            if (activeCrash != null || dependencies == null) {
+                CrashFallbackScreen(
+                    report = activeCrash ?: CrashReport(
+                        title = "Safe Boot Activated",
+                        message = "Storage could not be opened. Try Retry or Safe Reset.",
+                    ),
+                    onRetry = {
+                        bootError = null
+                        CrashGuard.clearCrash(applicationContext)
+                        bootAttempt++
+                    },
+                    onSafeReset = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                // Clear ONLY votebox_state_v1 — leave other app data untouched
+                                val clearedViaStore = runCatching {
+                                    dependencies?.first?.safeResetStateOnly()
+                                }.isSuccess
+                                if (!clearedViaStore || dependencies == null) {
+                                    CrashGuard.quarantineAndDeleteVoteBoxStateFile(applicationContext)
+                                }
+                            }
+                            bootError = null
+                            CrashGuard.clearCrash(applicationContext)
+                            bootAttempt++
+                        }
+                    },
+                )
+            } else {
+                val (_, repository, audioEngine) = dependencies
+                val viewModel: VoteBoxViewModel = viewModel(
+                    key = "votebox_vm_$bootAttempt",
+                    factory = VoteBoxViewModelFactory(repository, audioEngine),
+                )
+                VoteBoxApp(viewModel = viewModel)
+            }
         }
     }
 }
@@ -94,17 +155,20 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
     }
 
     val activity = context as? ComponentActivity
-    LaunchedEffect(useDarkTheme) {
-        activity?.enableEdgeToEdge(
-            statusBarStyle = if (useDarkTheme) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(
-                    android.graphics.Color.TRANSPARENT,
-                    android.graphics.Color.TRANSPARENT,
-                )
-            },
-        )
+    LaunchedEffect(useDarkTheme, uiState.isLoaded) {
+        if (!uiState.isLoaded) return@LaunchedEffect
+        runCatching {
+            activity?.enableEdgeToEdge(
+                statusBarStyle = if (useDarkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    )
+                },
+            )
+        }
     }
 
     // Export CSV via SAF CreateDocument (zero storage permissions needed!)
@@ -134,24 +198,20 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
         viewModel.consumeSnackbar()
     }
 
+    // Safe Hydration Flag: show lightweight loading shell until client state finishes loading
+    if (!uiState.isLoaded) {
+        SafeLoadingShell()
+        return
+    }
+
     VoteBoxTheme(darkTheme = useDarkTheme) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!uiState.isLoaded) {
-                Surface(
-                    color = MaterialTheme.colorScheme.background,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else {
-                Crossfade(
-                    targetState = uiState.activeMode,
-                    animationSpec = tween(durationMillis = 260),
-                    label = "votebox_mode_switch",
-                ) { mode ->
-                    when (mode) {
+            Crossfade(
+                targetState = uiState.activeMode,
+                animationSpec = tween(durationMillis = 260),
+                label = "votebox_mode_switch",
+            ) { mode ->
+                when (mode) {
                         AppMode.SETUP -> {
                             SetupScreen(
                                 uiState = uiState,
@@ -207,7 +267,6 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                         }
                     }
                 }
-            }
 
             // Global Snackbar Host
             SnackbarHost(
@@ -291,18 +350,26 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                 ExportResultsDialog(
                     previewText = summaryText,
                     onCopyText = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("VoteBox Results", summaryText))
+                        val copied = runCatching {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("VoteBox Results", summaryText))
+                        }.isSuccess
                         viewModel.dismissExportSheet()
-                        viewModel.showMessage("Results summary copied to clipboard.")
+                        viewModel.showMessage(
+                            if (copied) "Results summary copied to clipboard." else "Could not copy results.",
+                        )
                     },
                     onShareText = {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "${uiState.config.electionTitle} — Results")
-                            putExtra(Intent.EXTRA_TEXT, summaryText)
+                        runCatching {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "${uiState.config.electionTitle} — Results")
+                                putExtra(Intent.EXTRA_TEXT, summaryText)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share Election Results"))
+                        }.onFailure {
+                            viewModel.showMessage("No sharing app available on this device.")
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, "Share Election Results"))
                         viewModel.dismissExportSheet()
                     },
                     onDownloadCsv = {
@@ -312,7 +379,11 @@ private fun VoteBoxApp(viewModel: VoteBoxViewModel) {
                             .trim('_')
                             .ifBlank { "votebox" }
                         viewModel.dismissExportSheet()
-                        saveCsvLauncher.launch("${safeName}_results.csv")
+                        runCatching {
+                            saveCsvLauncher.launch("${safeName}_results.csv")
+                        }.onFailure {
+                            viewModel.showMessage("File export is unavailable on this device.")
+                        }
                     },
                     onDismiss = viewModel::dismissExportSheet,
                 )

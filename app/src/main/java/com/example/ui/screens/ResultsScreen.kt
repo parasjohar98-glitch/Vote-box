@@ -595,7 +595,9 @@ private fun ResultBarRow(
     isTie: Boolean,
 ) {
     val targetFraction = if (totalVotes > 0) {
-        (option.voteCount.toFloat() / totalVotes.toFloat()).coerceIn(0f, 1f)
+        (option.voteCount.coerceAtLeast(0).toFloat() / totalVotes.toFloat())
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0f, 1f) ?: 0f
     } else {
         0f
     }

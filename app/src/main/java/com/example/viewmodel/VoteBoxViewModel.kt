@@ -9,11 +9,14 @@ import com.example.data.CandidateEntity
 import com.example.data.ElectionConfig
 import com.example.data.ThemePreference
 import com.example.data.VoteBoxRepository
+import com.example.safety.CrashGuard
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,19 +56,52 @@ class VoteBoxViewModel(
     // Atomic mutex guarding vote submission so multi-touch or rapid taps never double-vote
     private val isSubmittingVote = AtomicBoolean(false)
     private var countdownJob: Job? = null
+    private var recoveredInvalidInitialMode = false
+
+    private val coroutineErrorHandler = CoroutineExceptionHandler { _, throwable ->
+        isSubmittingVote.set(false)
+        CrashGuard.reportNonFatal(
+            title = "VoteBox Recovered Safely",
+            throwable = throwable,
+        )
+    }
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(coroutineErrorHandler) {
             combine(
-                repository.configFlow,
-                repository.candidatesFlow,
+                repository.configFlow.catch { emit(ElectionConfig()) },
+                repository.candidatesFlow.catch { emit(emptyList()) },
                 transientState,
-            ) { config, candidates, transient ->
-                val options = buildBallotOptions(candidates, config)
+            ) { rawConfig, rawCandidates, transient ->
+                val candidates = rawCandidates.map {
+                    it.copy(voteCount = it.voteCount.coerceAtLeast(0))
+                }
+                val safeConfig = rawConfig.copy(
+                    maxVoters = rawConfig.maxVoters.coerceAtLeast(0),
+                    notaVoteCount = rawConfig.notaVoteCount.coerceAtLeast(0),
+                )
+
+                // Safe boot: avoid booting into a broken Voting Kiosk with fewer than 2 candidates
+                val effectiveConfig = if (
+                    !recoveredInvalidInitialMode &&
+                    safeConfig.activeMode == AppMode.VOTING &&
+                    candidates.size < 2
+                ) {
+                    recoveredInvalidInitialMode = true
+                    viewModelScope.launch(coroutineErrorHandler) {
+                        repository.setActiveMode(AppMode.SETUP)
+                    }
+                    safeConfig.copy(activeMode = AppMode.SETUP)
+                } else {
+                    recoveredInvalidInitialMode = true
+                    safeConfig
+                }
+
+                val options = buildBallotOptions(candidates, effectiveConfig)
                 val summary = buildSummary(options)
                 VoteBoxUiState(
                     isLoaded = true,
-                    config = config,
+                    config = effectiveConfig,
                     candidates = candidates,
                     ballotOptions = options,
                     summary = summary,
@@ -88,9 +124,17 @@ class VoteBoxViewModel(
                     showSelfCheckDialog = transient.showSelfCheckDialog,
                     snackbarMessage = transient.snackbarMessage,
                 )
-            }.collect { newState ->
-                _uiState.value = newState
             }
+                .catch { throwable ->
+                    CrashGuard.reportNonFatal(
+                        title = "State Recovery Needed",
+                        throwable = throwable,
+                    )
+                    emit(VoteBoxUiState(isLoaded = true))
+                }
+                .collect { newState ->
+                    _uiState.value = newState
+                }
         }
     }
 
@@ -147,12 +191,13 @@ class VoteBoxViewModel(
     }
 
     private fun buildSummary(options: List<BallotOption>): ElectionSummary {
-        val sorted = options.sortedWith(
+        val safeOptions = options.map { it.copy(voteCount = it.voteCount.coerceAtLeast(0)) }
+        val sorted = safeOptions.sortedWith(
             compareByDescending<BallotOption> { it.voteCount }
                 .thenBy { it.isNota }
                 .thenBy { it.name.lowercase() },
         )
-        val total = sorted.sumOf { it.voteCount }
+        val total = sorted.sumOf { it.voteCount.toLong() }.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         val leading = sorted.maxOfOrNull { it.voteCount } ?: 0
         val leaders = if (leading > 0) sorted.filter { it.voteCount == leading } else emptyList()
         return ElectionSummary(
@@ -560,9 +605,19 @@ class VoteBoxViewModel(
             )
         }
         clearTransientVotingLocks()
-        viewModelScope.launch {
+        viewModelScope.launch(coroutineErrorHandler) {
             repository.factoryWipeAll()
             showMessage("Storage wiped cleanly. Ready for fresh setup.")
+        }
+    }
+
+    fun performSafeResetStateOnly(onComplete: () -> Unit = {}) {
+        transientState.update { TransientState() }
+        clearTransientVotingLocks()
+        viewModelScope.launch(coroutineErrorHandler) {
+            repository.safeResetStateOnly()
+            onComplete()
+            showMessage("Cleared votebox_state_v1 and recovered safely.")
         }
     }
 
